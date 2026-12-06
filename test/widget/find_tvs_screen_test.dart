@@ -89,11 +89,14 @@ void main() {
       find.text('No TVs found nearby. Pull down to scan again.'),
       findsOneWidget,
     );
+    expect(find.text('No TVs found yet'), findsOneWidget);
     expect(
       find.text('Make sure your phone and TV are\non the same Wi-Fi network.'),
       findsOneWidget,
     );
     expect(find.text('Scan'), findsOneWidget);
+    expect(find.text('Supports Android TV & Google TV'), findsOneWidget);
+    expect(find.text('Troubleshooting'), findsNothing);
     expect(find.text('Add TV by IP'), findsNothing);
   });
 

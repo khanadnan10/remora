@@ -414,31 +414,7 @@ class _DeviceListBody extends StatelessWidget {
             child: Center(
               child: state is DiscoveryScanning
                   ? const _EmptyScanningShimmer()
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          CupertinoIcons.tv,
-                          size: 72,
-                          color: AppColors.textSecondary,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Make sure your phone and TV are\non the same Wi-Fi network.',
-                          textAlign: TextAlign.center,
-                          style:
-                              Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    color: AppColors.textSecondary,
-                                  ),
-                        ),
-                        const SizedBox(height: 20),
-                        FilledButton.icon(
-                          onPressed: onRefresh,
-                          icon: const Icon(CupertinoIcons.refresh),
-                          label: const Text('Scan'),
-                        ),
-                      ],
-                    ),
+                  : _EmptyNoDevicesView(onScan: onRefresh),
             ),
           ),
         ),
@@ -509,6 +485,105 @@ class _DeviceListBody extends StatelessWidget {
         parent: AlwaysScrollableScrollPhysics(),
       ),
       children: items,
+    );
+  }
+}
+
+class _EmptyNoDevicesView extends StatelessWidget {
+  const _EmptyNoDevicesView({required this.onScan});
+
+  final Future<void> Function() onScan;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            CupertinoIcons.tv,
+            size: 72,
+            color: AppColors.textSecondary,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'No TVs found yet',
+            textAlign: TextAlign.center,
+            style: textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Make sure your phone and TV are\non the same Wi-Fi network.',
+            textAlign: TextAlign.center,
+            style: textTheme.bodyMedium?.copyWith(
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: onScan,
+            icon: const Icon(CupertinoIcons.refresh),
+            label: const Text('Scan'),
+          ),
+          const SizedBox(height: 24),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 340),
+            child: const Card(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _TipRow(
+                      icon: CupertinoIcons.power,
+                      text: 'TV or streaming box is powered on',
+                    ),
+                    SizedBox(height: 10),
+                    _TipRow(
+                      icon: CupertinoIcons.wifi,
+                      text: 'Same Wi-Fi (no VPN or guest network)',
+                    ),
+                    SizedBox(height: 10),
+                    _TipRow(
+                      icon: CupertinoIcons.tv,
+                      text: 'Supports Android TV & Google TV',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TipRow extends StatelessWidget {
+  const _TipRow({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: AppColors.textSecondary),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+          ),
+        ),
+      ],
     );
   }
 }
