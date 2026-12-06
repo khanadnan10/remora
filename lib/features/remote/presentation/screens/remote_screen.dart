@@ -108,14 +108,6 @@ class RemoteScreen extends ConsumerWidget {
             ],
           ),
           actions: [
-            if (capabilities.supportsKey(RemoteKey.power))
-              IconButton(
-                tooltip: 'Power',
-                onPressed: keyEnabled(RemoteKey.power)
-                    ? () => pressKey(RemoteKey.power)
-                    : null,
-                icon: const Icon(CupertinoIcons.power),
-              ),
             PopupMenuButton<_RemoteMenuAction>(
               tooltip: 'Connection options',
               onSelected: (action) async {

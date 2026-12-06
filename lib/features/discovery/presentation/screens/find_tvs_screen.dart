@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
@@ -11,11 +12,40 @@ import '../../../../app/theme/app_colors.dart';
 import '../../../devices/domain/device_models.dart';
 import '../../domain/discovery_repository.dart';
 import '../widgets/add_ip_sheet.dart';
+import '../widgets/pull_to_refresh_bar.dart';
 import '../widgets/troubleshooting_sheet.dart';
 
 /// Primary discovery screen matching `design/remora_ui.png` (Find TVs).
-class FindTvsScreen extends ConsumerWidget {
+class FindTvsScreen extends ConsumerStatefulWidget {
   const FindTvsScreen({super.key});
+
+  @override
+  ConsumerState<FindTvsScreen> createState() => _FindTvsScreenState();
+}
+
+class _FindTvsScreenState extends ConsumerState<FindTvsScreen> {
+  static const double _maxPullDistance = 100;
+  static const double _refreshThreshold = 0.40;
+  static const Duration _statusHideDelay = Duration(seconds: 5);
+
+  double _pullOffset = 0;
+  bool _showStatusMessage = true;
+  Timer? _statusTimer;
+
+  @override
+  void dispose() {
+    _statusTimer?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleStatusHide() {
+    _statusTimer?.cancel();
+    _statusTimer = Timer(_statusHideDelay, () {
+      if (mounted) {
+        setState(() => _showStatusMessage = false);
+      }
+    });
+  }
 
   Future<void> _openAddIp(BuildContext context) async {
     final descriptor = await showModalBottomSheet<DeviceDescriptor>(
@@ -102,10 +132,62 @@ class FindTvsScreen extends ConsumerWidget {
     }
   }
 
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification is OverscrollNotification &&
+        notification.overscroll < 0 &&
+        notification.dragDetails != null) {
+      _updatePull(_pullOffset - notification.overscroll);
+    } else if (notification is ScrollUpdateNotification &&
+        notification.dragDetails != null &&
+        notification.metrics.pixels < 0) {
+      _updatePull(-notification.metrics.pixels);
+    } else if (notification is ScrollEndNotification) {
+      _onPullRelease();
+    }
+    return false;
+  }
+
+  void _updatePull(double nextOffset) {
+    final clamped = nextOffset.clamp(0.0, _maxPullDistance);
+    if (clamped != _pullOffset) {
+      setState(() => _pullOffset = clamped);
+    }
+  }
+
+  void _onPullRelease() {
+    final progress = (_pullOffset / _maxPullDistance).clamp(0.0, 1.0);
+    final shouldRefresh = progress >= _refreshThreshold;
+    if (_pullOffset != 0) {
+      setState(() => _pullOffset = 0);
+    }
+    if (shouldRefresh) {
+      unawaited(
+        Future.microtask(
+          () => ref.read(discoveryControllerProvider.notifier).startScan(),
+        ),
+      );
+    }
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    ref.listen<DiscoveryState>(discoveryControllerProvider, (previous, next) {
+      if (next is DiscoveryScanning) {
+        _statusTimer?.cancel();
+        if (!_showStatusMessage) {
+          setState(() => _showStatusMessage = true);
+        }
+      } else if (next is DiscoveryResults || next is DiscoveryEmpty) {
+        if (!_showStatusMessage) {
+          setState(() => _showStatusMessage = true);
+        }
+        _scheduleStatusHide();
+      }
+    });
+
     final discoveryState = ref.watch(discoveryControllerProvider);
     final savedDevicesAsync = ref.watch(savedDevicesProvider);
+    final pullProgress = (_pullOffset / _maxPullDistance).clamp(0.0, 1.0);
 
     return PopScope(
       canPop: false,
@@ -155,26 +237,41 @@ class FindTvsScreen extends ConsumerWidget {
         ),
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.symmetric(vertical: 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _StatusHeader(state: discoveryState),
+                _StatusHeader(
+                  state: discoveryState,
+                  pullProgress: pullProgress,
+                  showStatusMessage: _showStatusMessage,
+                ),
                 const SizedBox(height: 16),
                 Expanded(
-                  child: _DeviceListBody(
-                    state: discoveryState,
-                    savedDevices: savedDevicesAsync.valueOrNull ?? const [],
-                    onRefresh: () => ref
-                        .read(discoveryControllerProvider.notifier)
-                        .startScan(),
-                    onAddIp: () => _openAddIp(context),
-                    onSelectDevice: (d) => _onDeviceSelected(context, d),
-                    onLongPressDevice: (d) {
-                      if (d.isPaired) {
-                        _openRenameSheet(context, ref, d);
-                      }
-                    },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Listener(
+                      onPointerUp: (_) => _onPullRelease(),
+                      onPointerCancel: (_) => _onPullRelease(),
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: _onScrollNotification,
+                        child: _DeviceListBody(
+                          state: discoveryState,
+                          savedDevices:
+                              savedDevicesAsync.valueOrNull ?? const [],
+                          onRefresh: () => ref
+                              .read(discoveryControllerProvider.notifier)
+                              .startScan(),
+                          onAddIp: () => _openAddIp(context),
+                          onSelectDevice: (d) => _onDeviceSelected(context, d),
+                          onLongPressDevice: (d) {
+                            if (d.isPaired) {
+                              _openRenameSheet(context, ref, d);
+                            }
+                          },
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -189,15 +286,32 @@ class FindTvsScreen extends ConsumerWidget {
 enum _FindTvsMenuAction { addIp, troubleshooting, about }
 
 class _StatusHeader extends StatelessWidget {
-  const _StatusHeader({required this.state});
+  const _StatusHeader({
+    required this.state,
+    required this.pullProgress,
+    required this.showStatusMessage,
+  });
 
   final DiscoveryState state;
+  final double pullProgress;
+  final bool showStatusMessage;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return switch (state) {
-      DiscoveryScanning() => const LinearProgressIndicator(minHeight: 2),
+    final isScanning = state is DiscoveryScanning;
+
+    if (isScanning || pullProgress > 0.01) {
+      return PullToRefreshBar(
+        isScanning: isScanning,
+        pullProgress: pullProgress,
+      );
+    }
+
+    final isAutoHideable = state is DiscoveryResults || state is DiscoveryEmpty;
+
+    final Widget? messageWidget = switch (state) {
+      DiscoveryScanning() => null,
       DiscoveryResults(:final devices) => Text(
           '${devices.length} device${devices.length == 1 ? '' : 's'} found on Wi-Fi',
           textAlign: TextAlign.center,
@@ -214,6 +328,25 @@ class _StatusHeader extends StatelessWidget {
           style: textTheme.bodyMedium?.copyWith(color: AppColors.error),
         ),
     };
+
+    if (messageWidget == null) {
+      return const SizedBox.shrink();
+    }
+
+    final visible = !isAutoHideable || showStatusMessage;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeInOut,
+        child: AnimatedOpacity(
+          opacity: visible ? 1.0 : 0.0,
+          duration: const Duration(milliseconds: 280),
+          child:
+              visible ? messageWidget : const SizedBox(width: double.infinity),
+        ),
+      ),
+    );
   }
 }
 
@@ -253,46 +386,42 @@ class _DeviceListBody extends StatelessWidget {
     if (discovered.isEmpty &&
         offlineSaved.isEmpty &&
         (state is DiscoveryEmpty || state is DiscoveryError)) {
-      return RefreshIndicator(
-        onRefresh: onRefresh,
-        color: Colors.transparent,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      CupertinoIcons.tv,
-                      size: 48,
-                      color: AppColors.textSecondary,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Make sure your phone and TV are on the same Wi-Fi network.',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: AppColors.textSecondary,
-                          ),
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: onRefresh,
-                      icon: const Icon(CupertinoIcons.refresh),
-                      label: const Text('Retry scan'),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: onAddIp,
-                      child: const Text('Add TV by IP'),
-                    ),
-                  ],
-                ),
+      return LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    CupertinoIcons.tv,
+                    size: 48,
+                    color: AppColors.textSecondary,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Make sure your phone and TV are on the same Wi-Fi network.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton.icon(
+                    onPressed: onRefresh,
+                    icon: const Icon(CupertinoIcons.refresh),
+                    label: const Text('Retry scan'),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: onAddIp,
+                    child: const Text('Add TV by IP'),
+                  ),
+                ],
               ),
             ),
           ),
@@ -350,15 +479,11 @@ class _DeviceListBody extends StatelessWidget {
       ],
     ];
 
-    return RefreshIndicator(
-      onRefresh: onRefresh,
-      color: Colors.transparent,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        children: items,
+    return ListView(
+      physics: const BouncingScrollPhysics(
+        parent: AlwaysScrollableScrollPhysics(),
       ),
+      children: items,
     );
   }
 }

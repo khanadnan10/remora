@@ -7,6 +7,7 @@ import 'package:remora/features/devices/domain/device_models.dart';
 import 'package:remora/features/discovery/data/mock_discovery_source.dart';
 import 'package:remora/features/discovery/domain/discovery_repository.dart';
 import 'package:remora/features/discovery/presentation/screens/find_tvs_screen.dart';
+import 'package:remora/features/discovery/presentation/widgets/pull_to_refresh_bar.dart';
 import 'package:remora/protocols/protocol_registry.dart';
 
 final class _EmptySource implements DiscoverySource {
@@ -40,7 +41,7 @@ void main() {
     );
 
     expect(find.byTooltip('More options'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(PullToRefreshBar), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
@@ -164,13 +165,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
 
-    expect(find.byType(RefreshIndicator), findsOneWidget);
-    await tester.drag(find.byType(ListView), const Offset(0, 300));
+    await tester.drag(find.byType(ListView), const Offset(0, 600));
     await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(PullToRefreshBar), findsOneWidget);
 
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.text('1 device found on Wi-Fi'), findsOneWidget);
     expect(find.text('XStream_Smart_Box_001'), findsOneWidget);
   });
 

@@ -22,11 +22,11 @@ final class DiscoveryController extends AutoDisposeNotifier<DiscoveryState> {
   }
 
   Future<void> startScan() async {
+    state = const DiscoveryScanning();
     final repository = ref.read(discoveryRepositoryProvider);
     final hasWifi = ref.read(wifiCheckProvider);
     await _scanSub?.cancel();
     _scanSub = null;
-    state = const DiscoveryScanning();
 
     try {
       if (!await hasWifi()) {
@@ -46,6 +46,7 @@ final class DiscoveryController extends AutoDisposeNotifier<DiscoveryState> {
         state = DiscoveryScanning(devices: devices);
       },
       onError: (Object error) {
+        _scanSub = null;
         AppLogger.warn('Discovery', 'Scan error: $error');
         if (error is AppFailure) {
           state = DiscoveryError(error);
@@ -55,6 +56,7 @@ final class DiscoveryController extends AutoDisposeNotifier<DiscoveryState> {
         if (!completer.isCompleted) completer.complete();
       },
       onDone: () {
+        _scanSub = null;
         state = latestDevices.isEmpty
             ? const DiscoveryEmpty()
             : DiscoveryResults(latestDevices);
