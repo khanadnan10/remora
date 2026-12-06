@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -52,58 +53,89 @@ class FindTvsScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _confirmExit(BuildContext context) async {
+    final shouldExit = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Exit Remora?'),
+        content: const Text('Do you want to close the app?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Exit'),
+          ),
+        ],
+      ),
+    );
+    if (shouldExit == true) {
+      await SystemNavigator.pop();
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final discoveryState = ref.watch(discoveryControllerProvider);
     final savedDevicesAsync = ref.watch(savedDevicesProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: const Icon(Icons.wifi),
-        title: const Text('Find TVs'),
-        actions: [
-          IconButton(
-            tooltip: 'Troubleshooting & privacy',
-            onPressed: () => _openTroubleshooting(context),
-            icon: const Icon(Icons.help_outline),
-          ),
-          IconButton(
-            tooltip: 'Refresh',
-            onPressed: () =>
-                ref.read(discoveryControllerProvider.notifier).startScan(),
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _StatusHeader(state: discoveryState),
-              const SizedBox(height: 16),
-              Expanded(
-                child: _DeviceListBody(
-                  state: discoveryState,
-                  savedDevices: savedDevicesAsync.valueOrNull ?? const [],
-                  onRetry: () => ref
-                      .read(discoveryControllerProvider.notifier)
-                      .startScan(),
-                  onSelectDevice: (d) => _onDeviceSelected(context, d),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          _confirmExit(context);
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: const Icon(Icons.wifi),
+          title: const Text('Find TVs'),
+          actions: [
+            IconButton(
+              tooltip: 'Troubleshooting & privacy',
+              onPressed: () => _openTroubleshooting(context),
+              icon: const Icon(Icons.help_outline),
+            ),
+            IconButton(
+              tooltip: 'Refresh',
+              onPressed: () =>
+                  ref.read(discoveryControllerProvider.notifier).startScan(),
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _StatusHeader(state: discoveryState),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: _DeviceListBody(
+                    state: discoveryState,
+                    savedDevices: savedDevicesAsync.valueOrNull ?? const [],
+                    onRetry: () => ref
+                        .read(discoveryControllerProvider.notifier)
+                        .startScan(),
+                    onSelectDevice: (d) => _onDeviceSelected(context, d),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                onPressed: () => _openAddIp(context),
-                icon: const Icon(Icons.add),
-                label: const Text('Add IP'),
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  side: const BorderSide(color: AppColors.outline),
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: () => _openAddIp(context),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Add IP'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    side: const BorderSide(color: AppColors.outline),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

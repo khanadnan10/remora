@@ -108,4 +108,38 @@ void main() {
     expect(find.text('Bedroom TV'), findsOneWidget);
     expect(find.text('192.168.1.44 • Paired'), findsOneWidget);
   });
+
+  testWidgets('FindTvsScreen shows exit confirmation dialog on back press', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          wifiCheckProvider.overrideWithValue(() async => true),
+          discoverySourceProvider.overrideWithValue(_EmptySource()),
+          savedDevicesProvider.overrideWith((ref) async => const []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const FindTvsScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    final dynamic widgetsAppState = tester.state(find.byType(WidgetsApp));
+    await widgetsAppState.didPopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Exit Remora?'), findsOneWidget);
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(find.text('Exit'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Exit Remora?'), findsNothing);
+    expect(find.text('Find TVs'), findsOneWidget);
+  });
 }

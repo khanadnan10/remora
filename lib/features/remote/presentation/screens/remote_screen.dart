@@ -21,6 +21,20 @@ class RemoteScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen<RemoteSessionState>(
+      remoteSessionProvider(device),
+      (previous, next) {
+        if (next is RemoteDisconnected && context.mounted) {
+          final message =
+              next.failure?.userMessage ?? 'Disconnected from ${device.name}.';
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(message)));
+          context.go('/find-tvs');
+        }
+      },
+    );
+
     final sessionState = ref.watch(remoteSessionProvider(device));
     final controller = ref.read(remoteSessionProvider(device).notifier);
 

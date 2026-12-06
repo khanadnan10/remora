@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:remora/app/providers.dart';
 import 'package:remora/app/theme/app_theme.dart';
 import 'package:remora/core/storage/secure_credential_store.dart';
@@ -78,5 +79,47 @@ void main() {
 
     final liveSemantics = tester.getSemantics(find.text('live'));
     expect(liveSemantics.hasFlag(SemanticsFlag.isEnabled), isFalse);
+  });
+
+  testWidgets('RemoteScreen returns to Find TVs when disconnected', (
+    tester,
+  ) async {
+    const unsupportedDevice = DeviceDescriptor(
+      id: 'unsupported:1',
+      name: 'Broken TV',
+      host: '192.168.1.99',
+      isProtocolSupported: false,
+    );
+
+    final router = GoRouter(
+      initialLocation: '/remote',
+      routes: [
+        GoRoute(
+          path: '/find-tvs',
+          builder: (_, __) => const Scaffold(body: Text('Find TVs Home')),
+        ),
+        GoRoute(
+          path: '/remote',
+          builder: (_, __) => const RemoteScreen(device: unsupportedDevice),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          secureCredentialStoreProvider
+              .overrideWithValue(_FakeCredentialStore()),
+        ],
+        child: MaterialApp.router(
+          theme: AppTheme.dark(),
+          routerConfig: router,
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Find TVs Home'), findsOneWidget);
   });
 }
