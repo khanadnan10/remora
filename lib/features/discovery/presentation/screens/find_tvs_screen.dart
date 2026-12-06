@@ -177,7 +177,17 @@ class _FindTvsScreenState extends ConsumerState<FindTvsScreen> {
         if (!_showStatusMessage) {
           setState(() => _showStatusMessage = true);
         }
-      } else if (next is DiscoveryResults || next is DiscoveryEmpty) {
+      } else if (next is DiscoveryEmpty) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text('No TVs found nearby. Pull down to scan again.'),
+              ),
+            );
+        }
+      } else if (next is DiscoveryResults || next is DiscoveryError) {
         if (!_showStatusMessage) {
           setState(() => _showStatusMessage = true);
         }
@@ -262,11 +272,26 @@ class _FindTvsScreenState extends ConsumerState<FindTvsScreen> {
                           onRefresh: () => ref
                               .read(discoveryControllerProvider.notifier)
                               .startScan(),
-                          onAddIp: () => _openAddIp(context),
                           onSelectDevice: (d) => _onDeviceSelected(context, d),
                           onLongPressDevice: (d) {
                             if (d.isPaired) {
                               _openRenameSheet(context, ref, d);
+                            }
+                          },
+                          onForgetDevice: (d) async {
+                            await ref
+                                .read(savedDevicesStoreProvider)
+                                .forget(d.id);
+                            ref.invalidate(savedDevicesProvider);
+                            await ref.read(savedDevicesProvider.future);
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    content: Text('Removed ${d.displayName}'),
+                                  ),
+                                );
                             }
                           },
                         ),
@@ -308,17 +333,12 @@ class _StatusHeader extends StatelessWidget {
       );
     }
 
-    final isAutoHideable = state is DiscoveryResults || state is DiscoveryEmpty;
+    final isAutoHideable = state is DiscoveryResults || state is DiscoveryError;
 
     final Widget? messageWidget = switch (state) {
-      DiscoveryScanning() => null,
+      DiscoveryScanning() || DiscoveryEmpty() => null,
       DiscoveryResults(:final devices) => Text(
           '${devices.length} device${devices.length == 1 ? '' : 's'} found on Wi-Fi',
-          textAlign: TextAlign.center,
-          style: textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
-        ),
-      DiscoveryEmpty() => Text(
-          'No compatible TVs found on this Wi-Fi network.',
           textAlign: TextAlign.center,
           style: textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
         ),
@@ -355,17 +375,17 @@ class _DeviceListBody extends StatelessWidget {
     required this.state,
     required this.savedDevices,
     required this.onRefresh,
-    required this.onAddIp,
     required this.onSelectDevice,
     required this.onLongPressDevice,
+    required this.onForgetDevice,
   });
 
   final DiscoveryState state;
   final List<SavedDevice> savedDevices;
   final Future<void> Function() onRefresh;
-  final VoidCallback onAddIp;
   final ValueChanged<DeviceDescriptor> onSelectDevice;
   final ValueChanged<DeviceDescriptor> onLongPressDevice;
+  final Future<void> Function(DeviceDescriptor) onForgetDevice;
 
   @override
   Widget build(BuildContext context) {
@@ -383,9 +403,7 @@ class _DeviceListBody extends StatelessWidget {
         .map((s) => s.toDescriptor(isPaired: true))
         .toList();
 
-    if (discovered.isEmpty &&
-        offlineSaved.isEmpty &&
-        (state is DiscoveryEmpty || state is DiscoveryError)) {
+    if (discovered.isEmpty && offlineSaved.isEmpty) {
       return LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(
           physics: const BouncingScrollPhysics(
@@ -394,35 +412,33 @@ class _DeviceListBody extends StatelessWidget {
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: constraints.maxHeight),
             child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    CupertinoIcons.tv,
-                    size: 48,
-                    color: AppColors.textSecondary,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Make sure your phone and TV are on the same Wi-Fi network.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              child: state is DiscoveryScanning
+                  ? const _EmptyScanningShimmer()
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          CupertinoIcons.tv,
+                          size: 72,
                           color: AppColors.textSecondary,
                         ),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: onRefresh,
-                    icon: const Icon(CupertinoIcons.refresh),
-                    label: const Text('Retry scan'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: onAddIp,
-                    child: const Text('Add TV by IP'),
-                  ),
-                ],
-              ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'Make sure your phone and TV are\non the same Wi-Fi network.',
+                          textAlign: TextAlign.center,
+                          style:
+                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: AppColors.textSecondary,
+                                  ),
+                        ),
+                        const SizedBox(height: 20),
+                        FilledButton.icon(
+                          onPressed: onRefresh,
+                          icon: const Icon(CupertinoIcons.refresh),
+                          label: const Text('Scan'),
+                        ),
+                      ],
+                    ),
             ),
           ),
         ),
@@ -441,10 +457,11 @@ class _DeviceListBody extends StatelessWidget {
           ),
         ),
         for (final saved in offlineSaved) ...[
-          _DeviceCard(
+          _DismissibleDeviceCard(
             device: saved,
             onTap: () => onSelectDevice(saved),
             onLongPress: () => onLongPressDevice(saved),
+            onForget: () => onForgetDevice(saved),
           ),
           const SizedBox(height: 10),
         ],
@@ -468,6 +485,14 @@ class _DeviceListBody extends StatelessWidget {
               isPaired: raw.isPaired || saved != null,
               alias: saved?.alias ?? raw.alias,
             );
+            if (resolved.isPaired) {
+              return _DismissibleDeviceCard(
+                device: resolved,
+                onTap: () => onSelectDevice(resolved),
+                onLongPress: () => onLongPressDevice(resolved),
+                onForget: () => onForgetDevice(resolved),
+              );
+            }
             return _DeviceCard(
               device: resolved,
               onTap: () => onSelectDevice(resolved),
@@ -484,6 +509,125 @@ class _DeviceListBody extends StatelessWidget {
         parent: AlwaysScrollableScrollPhysics(),
       ),
       children: items,
+    );
+  }
+}
+
+class _EmptyScanningShimmer extends StatefulWidget {
+  const _EmptyScanningShimmer();
+
+  @override
+  State<_EmptyScanningShimmer> createState() => _EmptyScanningShimmerState();
+}
+
+class _EmptyScanningShimmerState extends State<_EmptyScanningShimmer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final slide = _controller.value * 2 - 0.5;
+        return ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: (bounds) => LinearGradient(
+            begin: Alignment(slide - 0.6, 0),
+            end: Alignment(slide + 0.6, 0),
+            colors: const [
+              AppColors.textSecondary,
+              AppColors.textPrimary,
+              AppColors.textSecondary,
+            ],
+            stops: const [0.0, 0.5, 1.0],
+          ).createShader(bounds),
+          child: child,
+        );
+      },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            CupertinoIcons.tv,
+            size: 72,
+            color: Colors.white,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Scanning for devices...',
+            textAlign: TextAlign.center,
+            style: textTheme.titleMedium?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Looking for TVs on your Wi-Fi network',
+            textAlign: TextAlign.center,
+            style: textTheme.bodyMedium?.copyWith(
+              color: Colors.white70,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DismissibleDeviceCard extends StatelessWidget {
+  const _DismissibleDeviceCard({
+    required this.device,
+    required this.onTap,
+    required this.onLongPress,
+    required this.onForget,
+  });
+
+  final DeviceDescriptor device;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final Future<void> Function() onForget;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dismissible(
+      key: ValueKey('saved-${device.id}'),
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) => onForget(),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(
+          color: AppColors.error,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: const Icon(
+          CupertinoIcons.trash,
+          color: AppColors.textPrimary,
+        ),
+      ),
+      child: _DeviceCard(
+        device: device,
+        onTap: onTap,
+        onLongPress: onLongPress,
+      ),
     );
   }
 }
