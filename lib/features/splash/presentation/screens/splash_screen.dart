@@ -35,7 +35,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     _navTimer = Timer(const Duration(milliseconds: 1100), () {
       if (mounted) {
-        context.go('/find-tvs');
+        context.pushReplacement('/find-tvs');
       }
     });
   }
