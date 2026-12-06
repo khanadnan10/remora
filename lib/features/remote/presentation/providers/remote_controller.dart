@@ -267,6 +267,13 @@ final class RemoteController
     }
   }
 
+  Future<void> disconnect() async {
+    _disposed = true;
+    await _connectivitySub?.cancel();
+    _connectivitySub = null;
+    await _disposeSession();
+  }
+
   Future<void> _disposeSession() async {
     await _stopVoice();
     await _recorder?.dispose();

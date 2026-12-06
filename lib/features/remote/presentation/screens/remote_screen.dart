@@ -77,9 +77,12 @@ class RemoteScreen extends ConsumerWidget {
 
     return PopScope(
       canPop: canPop,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && context.mounted) {
-          context.go('/find-tvs');
+      onPopInvokedWithResult: (didPop, _) async {
+        if (!didPop) {
+          await controller.disconnect();
+          if (context.mounted) {
+            context.go('/find-tvs');
+          }
         }
       },
       child: Scaffold(
@@ -123,13 +126,14 @@ class RemoteScreen extends ConsumerWidget {
                       _showDiagnostics(context, effectiveDevice, sessionState);
                     }
                   case _RemoteMenuAction.forget:
+                    await controller.disconnect();
                     await ref.read(savedDevicesStoreProvider).forget(device.id);
                     ref.invalidate(savedDevicesProvider);
                     await ref.read(savedDevicesProvider.future);
-                    ref.invalidate(discoveryControllerProvider);
                     if (context.mounted) {
                       context.go('/find-tvs');
                     }
+                    ref.invalidate(discoveryControllerProvider);
                 }
               },
               itemBuilder: (_) => const [

@@ -18,6 +18,7 @@ final class NsdDiscoverySource implements DiscoverySource {
       : _serviceTypes = List.unmodifiable(serviceTypes);
 
   final List<String> _serviceTypes;
+  Future<void> _pendingStop = Future<void>.value();
 
   @override
   Stream<DiscoveredEndpoint> scan({required Duration timeout}) {
@@ -28,23 +29,33 @@ final class NsdDiscoverySource implements DiscoverySource {
     final controller = StreamController<DiscoveredEndpoint>();
     final discoveries = <nsd.Discovery>[];
     Timer? timer;
+    var stopping = false;
 
-    Future<void> stopAll() async {
+    Future<void> stopAll() {
+      if (stopping) return _pendingStop;
+      stopping = true;
       timer?.cancel();
-      for (final discovery in discoveries) {
-        try {
-          await nsd.stopDiscovery(discovery);
-        } catch (_) {
-          // Best-effort cleanup.
+      final stopFuture = _pendingStop.then((_) async {
+        for (final discovery in discoveries) {
+          try {
+            await nsd.stopDiscovery(discovery);
+          } catch (_) {
+            // Best-effort cleanup.
+          }
         }
-      }
-      discoveries.clear();
-      if (!controller.isClosed) {
-        await controller.close();
-      }
+        discoveries.clear();
+        if (!controller.isClosed) {
+          await controller.close();
+        }
+      });
+      _pendingStop = stopFuture.catchError((_) {});
+      return stopFuture;
     }
 
     controller.onListen = () async {
+      await _pendingStop;
+      if (controller.isClosed || stopping) return;
+
       // Required because `_androidtvremote2._tcp` exceeds RFC 6763's 15-char
       // service name limit enforced by nsd's default validator.
       nsd.disableServiceTypeValidation(true);
