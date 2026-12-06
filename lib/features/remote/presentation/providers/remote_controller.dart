@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:record/record.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../core/errors/app_failure.dart';
@@ -18,6 +20,7 @@ final class RemoteController
 
   RemoteSession? _session;
   StreamSubscription<DeviceConnectionState>? _stateSub;
+  AudioRecorder? _recorder;
 
   @override
   RemoteSessionState build(DeviceDescriptor arg) {
@@ -109,6 +112,57 @@ final class RemoteController
     }
   }
 
+  Future<void> toggleVoice() async {
+    final current = state;
+    final session = _session;
+    if (current is! RemoteConnected || session == null) return;
+
+    if (!current.capabilities.supportsVoice) {
+      state = current.copyWith(lastCommandError: const CommandUnsupported());
+      return;
+    }
+
+    if (current.isVoiceListening) {
+      await _stopVoice();
+      return;
+    }
+
+    final status = await Permission.microphone.request();
+    if (!status.isGranted) {
+      state = current.copyWith(
+        lastCommandError: const NetworkPermissionDenied(
+          diagnosticDetail: 'Microphone permission denied',
+        ),
+      );
+      return;
+    }
+
+    try {
+      final recorder = _recorder ??= AudioRecorder();
+      final stream = await recorder.startStream(
+        const RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: 8000,
+          numChannels: 1,
+        ),
+      );
+      state = current.copyWith(isVoiceListening: true, clearError: true);
+      await session.startVoiceStream(stream);
+    } catch (error) {
+      AppLogger.warn('Remote', 'Voice start failed: $error');
+      await _stopVoice();
+    }
+  }
+
+  Future<void> _stopVoice() async {
+    await _recorder?.stop();
+    await _session?.stopVoiceStream();
+    final current = state;
+    if (current is RemoteConnected && current.isVoiceListening) {
+      state = current.copyWith(isVoiceListening: false);
+    }
+  }
+
   void _onConnectionStateChanged(DeviceConnectionState next) {
     if (next == DeviceConnectionState.disconnected ||
         next == DeviceConnectionState.error) {
@@ -134,6 +188,9 @@ final class RemoteController
   }
 
   Future<void> _disposeSession() async {
+    await _stopVoice();
+    await _recorder?.dispose();
+    _recorder = null;
     await _stateSub?.cancel();
     _stateSub = null;
     final session = _session;

@@ -40,6 +40,8 @@ dependencies:
   basic_utils: ^5.8.2
   crypto: ^3.0.8
   pointycastle: ^4.0.0
+  record: ^6.2.1
+  permission_handler: ^13.0.2
 
 dev_dependencies:
   flutter_test:

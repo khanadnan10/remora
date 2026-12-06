@@ -16,20 +16,24 @@ final class RemoteConnected extends RemoteSessionState {
   const RemoteConnected({
     required this.device,
     required this.capabilities,
+    this.isVoiceListening = false,
     this.lastCommandError,
   });
 
   final DeviceDescriptor device;
   final DeviceCapabilities capabilities;
+  final bool isVoiceListening;
   final AppFailure? lastCommandError;
 
   RemoteConnected copyWith({
+    bool? isVoiceListening,
     AppFailure? lastCommandError,
     bool clearError = false,
   }) {
     return RemoteConnected(
       device: device,
       capabilities: capabilities,
+      isVoiceListening: isVoiceListening ?? this.isVoiceListening,
       lastCommandError:
           clearError ? null : (lastCommandError ?? this.lastCommandError),
     );

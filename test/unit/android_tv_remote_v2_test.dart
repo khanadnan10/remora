@@ -26,6 +26,29 @@ void main() {
       expect(injectFields[1]!.first.varintValue, 23);
       expect(injectFields[2]!.first.varintValue, 3);
     });
+
+    test('encodes RemoteVoiceBegin, Payload, and End fields', () {
+      final begin = ProtoWire.parseFields(
+        AndroidTvMessages.remoteVoiceBegin(sessionId: 7),
+      );
+      expect(begin.containsKey(30), isTrue);
+
+      final payload = ProtoWire.parseFields(
+        AndroidTvMessages.remoteVoicePayload(
+          sessionId: 7,
+          samples: Uint8List.fromList([1, 2, 3, 4]),
+        ),
+      );
+      expect(payload.containsKey(31), isTrue);
+      final inner = ProtoWire.parseFields(payload[31]!.first.bytesValue!);
+      expect(inner[1]!.first.varintValue, 7);
+      expect(inner[2]!.first.bytesValue, [1, 2, 3, 4]);
+
+      final end = ProtoWire.parseFields(
+        AndroidTvMessages.remoteVoiceEnd(sessionId: 7),
+      );
+      expect(end.containsKey(32), isTrue);
+    });
   });
 
   group('PairingCrypto', () {

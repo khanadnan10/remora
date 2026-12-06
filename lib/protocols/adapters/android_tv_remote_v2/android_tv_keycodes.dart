@@ -51,6 +51,6 @@ abstract final class AndroidTvKeycodes {
         supportedKeys: keyMap.keys.toSet(),
         supportedApps: appDeepLinks.keys.toSet(),
         supportsTextInput: false,
-        supportsVoice: false,
+        supportsVoice: true,
       );
 }

@@ -305,6 +305,10 @@ final class _AndroidTvV2Session implements RemoteSession {
   final _stateController = StreamController<DeviceConnectionState>.broadcast();
   bool _closed = false;
 
+  Completer<int>? _voiceBeginCompleter;
+  StreamSubscription<Uint8List>? _voiceSub;
+  int? _activeVoiceSessionId;
+
   @override
   Stream<DeviceConnectionState> get connectionState => _stateController.stream;
 
@@ -320,6 +324,16 @@ final class _AndroidTvV2Session implements RemoteSession {
           _socket.add(
             ProtoWire.frameMessage(AndroidTvMessages.remotePingResponse(val1)),
           );
+        }
+
+        final voiceBegin = fields[30]?.firstOrNull?.bytesValue;
+        if (voiceBegin != null) {
+          final beginFields = ProtoWire.parseFields(voiceBegin);
+          final sessionId = beginFields[1]?.firstOrNull?.varintValue ?? 1;
+          final completer = _voiceBeginCompleter;
+          if (completer != null && !completer.isCompleted) {
+            completer.complete(sessionId);
+          }
         }
       }
     } catch (_) {
@@ -352,8 +366,74 @@ final class _AndroidTvV2Session implements RemoteSession {
   }
 
   @override
+  Future<void> startVoiceStream(Stream<Uint8List> pcm8kMonoStream) async {
+    await stopVoiceStream();
+    final completer = Completer<int>();
+    _voiceBeginCompleter = completer;
+
+    await sendKey(RemoteKey.assistant);
+
+    int sessionId;
+    try {
+      sessionId = await completer.future.timeout(
+        const Duration(milliseconds: 2500),
+      );
+    } on TimeoutException {
+      _voiceBeginCompleter = null;
+      return;
+    }
+
+    _voiceBeginCompleter = null;
+    _activeVoiceSessionId = sessionId;
+    _socket.add(
+      ProtoWire.frameMessage(
+        AndroidTvMessages.remoteVoiceBegin(sessionId: sessionId),
+      ),
+    );
+
+    _voiceSub = pcm8kMonoStream.listen(
+      (chunk) {
+        if (_closed || _activeVoiceSessionId != sessionId) return;
+        const maxChunk = 16384;
+        for (var offset = 0; offset < chunk.length; offset += maxChunk) {
+          final end = (offset + maxChunk < chunk.length)
+              ? offset + maxChunk
+              : chunk.length;
+          _socket.add(
+            ProtoWire.frameMessage(
+              AndroidTvMessages.remoteVoicePayload(
+                sessionId: sessionId,
+                samples: Uint8List.sublistView(chunk, offset, end),
+              ),
+            ),
+          );
+        }
+      },
+      onDone: () {
+        unawaited(stopVoiceStream());
+      },
+    );
+  }
+
+  @override
+  Future<void> stopVoiceStream() async {
+    await _voiceSub?.cancel();
+    _voiceSub = null;
+    final sessionId = _activeVoiceSessionId;
+    _activeVoiceSessionId = null;
+    if (sessionId != null && !_closed) {
+      _socket.add(
+        ProtoWire.frameMessage(
+          AndroidTvMessages.remoteVoiceEnd(sessionId: sessionId),
+        ),
+      );
+    }
+  }
+
+  @override
   Future<void> disconnect() async {
     if (_closed) return;
+    await stopVoiceStream();
     _closed = true;
     await _reader.dispose();
     await _socket.close();

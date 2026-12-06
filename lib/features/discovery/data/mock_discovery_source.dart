@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import '../../../protocols/remote_protocol.dart';
 import '../../devices/domain/device_models.dart';
@@ -115,6 +116,12 @@ final class _MockRemoteSession implements RemoteSession {
 
   @override
   Future<void> launchApp(String appId) async {}
+
+  @override
+  Future<void> startVoiceStream(Stream<Uint8List> pcm8kMonoStream) async {}
+
+  @override
+  Future<void> stopVoiceStream() async {}
 
   @override
   Future<void> disconnect() async {

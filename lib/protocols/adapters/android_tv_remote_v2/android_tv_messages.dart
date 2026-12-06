@@ -129,4 +129,35 @@ abstract final class AndroidTvMessages {
     ProtoWire.writeMessageField(msg, 90, launch.toBytes());
     return msg.toBytes();
   }
+
+  static Uint8List remoteVoiceBegin({int sessionId = 1}) {
+    final begin = BytesBuilder(copy: false);
+    ProtoWire.writeVarintField(begin, 1, sessionId);
+
+    final msg = BytesBuilder(copy: false);
+    ProtoWire.writeMessageField(msg, 30, begin.toBytes());
+    return msg.toBytes();
+  }
+
+  static Uint8List remoteVoicePayload({
+    required int sessionId,
+    required Uint8List samples,
+  }) {
+    final payload = BytesBuilder(copy: false);
+    ProtoWire.writeVarintField(payload, 1, sessionId);
+    ProtoWire.writeBytesField(payload, 2, samples);
+
+    final msg = BytesBuilder(copy: false);
+    ProtoWire.writeMessageField(msg, 31, payload.toBytes());
+    return msg.toBytes();
+  }
+
+  static Uint8List remoteVoiceEnd({int sessionId = 1}) {
+    final end = BytesBuilder(copy: false);
+    ProtoWire.writeVarintField(end, 1, sessionId);
+
+    final msg = BytesBuilder(copy: false);
+    ProtoWire.writeMessageField(msg, 32, end.toBytes());
+    return msg.toBytes();
+  }
 }

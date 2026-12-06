@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,6 +46,12 @@ final class _FakeSession implements RemoteSession {
 
   @override
   Future<void> launchApp(String appId) async => launchedApps.add(appId);
+
+  @override
+  Future<void> startVoiceStream(Stream<Uint8List> pcm8kMonoStream) async {}
+
+  @override
+  Future<void> stopVoiceStream() async {}
 
   @override
   Future<void> sendKey(RemoteKey key) async => sentKeys.add(key);

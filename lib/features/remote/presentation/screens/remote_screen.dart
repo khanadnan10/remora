@@ -25,6 +25,8 @@ class RemoteScreen extends ConsumerWidget {
     final controller = ref.read(remoteSessionProvider(device).notifier);
 
     final isConnected = sessionState is RemoteConnected;
+    final isVoiceListening =
+        sessionState is RemoteConnected && sessionState.isVoiceListening;
     final capabilities = sessionState is RemoteConnected
         ? sessionState.capabilities
         : device.capabilities;
@@ -211,13 +213,19 @@ class RemoteScreen extends ConsumerWidget {
                                   child: const Icon(Icons.arrow_back),
                                 ),
                                 RemotePillButton(
-                                  label: 'Assistant',
+                                  label: isVoiceListening
+                                      ? 'Stop listening'
+                                      : 'Assistant',
                                   isCircular: true,
                                   enabled: keyEnabled(RemoteKey.assistant) &&
                                       capabilities.supportsVoice,
-                                  onPressed: () =>
-                                      pressKey(RemoteKey.assistant),
-                                  child: const _AssistantDotsIcon(),
+                                  onPressed: controller.toggleVoice,
+                                  child: isVoiceListening
+                                      ? const Icon(
+                                          Icons.mic,
+                                          color: AppColors.primary,
+                                        )
+                                      : const _AssistantDotsIcon(),
                                 ),
                                 RemotePillButton(
                                   label: 'Menu',
