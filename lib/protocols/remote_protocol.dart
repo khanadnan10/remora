@@ -67,7 +67,7 @@ abstract interface class RemoteSession {
 
   Future<void> sendKey(RemoteKey key);
   Future<void> launchApp(String appId);
-  Future<void> startVoiceStream(Stream<Uint8List> pcm8kMonoStream);
+  Future<bool> startVoiceStream(Stream<Uint8List> pcm8kMonoStream);
   Future<void> stopVoiceStream();
   Future<void> disconnect();
 }

@@ -146,7 +146,19 @@ final class RemoteController
         ),
       );
       state = current.copyWith(isVoiceListening: true, clearError: true);
-      await session.startVoiceStream(stream);
+      final started = await session.startVoiceStream(stream);
+      if (!started) {
+        await _stopVoice();
+        final latest = state;
+        if (latest is RemoteConnected) {
+          state = latest.copyWith(
+            isVoiceListening: false,
+            lastCommandError: const CommandUnsupported(
+              diagnosticDetail: 'TV did not open a voice session',
+            ),
+          );
+        }
+      }
     } catch (error) {
       AppLogger.warn('Remote', 'Voice start failed: $error');
       await _stopVoice();

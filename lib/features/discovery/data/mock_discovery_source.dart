@@ -118,7 +118,8 @@ final class _MockRemoteSession implements RemoteSession {
   Future<void> launchApp(String appId) async {}
 
   @override
-  Future<void> startVoiceStream(Stream<Uint8List> pcm8kMonoStream) async {}
+  Future<bool> startVoiceStream(Stream<Uint8List> pcm8kMonoStream) async =>
+      true;
 
   @override
   Future<void> stopVoiceStream() async {}

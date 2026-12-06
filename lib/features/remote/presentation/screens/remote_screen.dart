@@ -9,6 +9,7 @@ import '../../domain/remote_session_state.dart';
 import '../widgets/app_shortcut_logos.dart';
 import '../widgets/dpad_cluster.dart';
 import '../widgets/remote_buttons.dart';
+import '../widgets/voice_listening_bar.dart';
 
 /// Physical-remote-inspired control screen matching `design/remora_ui.png`
 /// and `DESIGN_SYSTEM.md`.
@@ -382,6 +383,8 @@ class RemoteScreen extends ConsumerWidget {
                 },
               ),
             ),
+            if (isVoiceListening)
+              VoiceListeningBar(onStop: controller.toggleVoice),
           ],
         ),
       ),

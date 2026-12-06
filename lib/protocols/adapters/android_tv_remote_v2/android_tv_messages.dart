@@ -67,7 +67,7 @@ abstract final class AndroidTvMessages {
   }
 
   static Uint8List remoteConfigure({
-    int code1 = 622,
+    int code1 = 639,
     String model = 'Remora',
     String vendor = 'Remora',
     String packageName = 'com.remora.remora',
@@ -90,7 +90,7 @@ abstract final class AndroidTvMessages {
     return msg.toBytes();
   }
 
-  static Uint8List remoteSetActive({int active = 622}) {
+  static Uint8List remoteSetActive({int active = 639}) {
     final setActive = BytesBuilder(copy: false);
     ProtoWire.writeVarintField(setActive, 1, active);
 

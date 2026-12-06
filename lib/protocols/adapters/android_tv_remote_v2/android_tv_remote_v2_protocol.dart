@@ -205,8 +205,14 @@ final class AndroidTvRemoteV2Protocol implements RemoteProtocol {
 
     final reader = _FramedProtoReader(socket);
     try {
+      final tvConfig = await _readExpectingField(reader, 1); // remote_configure
+      final tvConfigureBytes = tvConfig[1]?.firstOrNull?.bytesValue;
+      if (tvConfigureBytes != null) {
+        final cfgFields = ProtoWire.parseFields(tvConfigureBytes);
+        final tvFeatures = cfgFields[1]?.firstOrNull?.varintValue;
+        AppLogger.info('Atv2Remote', 'TV remote_configure code1=$tvFeatures');
+      }
       _sendFramed(socket, AndroidTvMessages.remoteConfigure());
-      await _readExpectingField(reader, 1); // remote_configure
       _sendFramed(socket, AndroidTvMessages.remoteSetActive());
     } catch (error) {
       await reader.dispose();
@@ -330,6 +336,7 @@ final class _AndroidTvV2Session implements RemoteSession {
         if (voiceBegin != null) {
           final beginFields = ProtoWire.parseFields(voiceBegin);
           final sessionId = beginFields[1]?.firstOrNull?.varintValue ?? 1;
+          AppLogger.info('Atv2Voice', 'TV opened voice session=$sessionId');
           final completer = _voiceBeginCompleter;
           if (completer != null && !completer.isCompleted) {
             completer.complete(sessionId);
@@ -366,11 +373,12 @@ final class _AndroidTvV2Session implements RemoteSession {
   }
 
   @override
-  Future<void> startVoiceStream(Stream<Uint8List> pcm8kMonoStream) async {
+  Future<bool> startVoiceStream(Stream<Uint8List> pcm8kMonoStream) async {
     await stopVoiceStream();
     final completer = Completer<int>();
     _voiceBeginCompleter = completer;
 
+    AppLogger.info('Atv2Voice', 'Sending KEYCODE_ASSIST to open voice');
     await sendKey(RemoteKey.assistant);
 
     int sessionId;
@@ -380,7 +388,9 @@ final class _AndroidTvV2Session implements RemoteSession {
       );
     } on TimeoutException {
       _voiceBeginCompleter = null;
-      return;
+      AppLogger.warn(
+          'Atv2Voice', 'TV did not send RemoteVoiceBegin within 2.5s');
+      return false;
     }
 
     _voiceBeginCompleter = null;
@@ -413,6 +423,7 @@ final class _AndroidTvV2Session implements RemoteSession {
         unawaited(stopVoiceStream());
       },
     );
+    return true;
   }
 
   @override
