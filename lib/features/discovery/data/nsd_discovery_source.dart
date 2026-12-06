@@ -35,25 +35,29 @@ final class NsdDiscoverySource implements DiscoverySource {
       if (stopping) return _pendingStop;
       stopping = true;
       timer?.cancel();
+      if (!controller.isClosed) {
+        unawaited(controller.close());
+      }
       final stopFuture = _pendingStop.then((_) async {
         for (final discovery in discoveries) {
           try {
-            await nsd.stopDiscovery(discovery);
+            await nsd
+                .stopDiscovery(discovery)
+                .timeout(const Duration(seconds: 2));
           } catch (_) {
             // Best-effort cleanup.
           }
         }
         discoveries.clear();
-        if (!controller.isClosed) {
-          await controller.close();
-        }
       });
       _pendingStop = stopFuture.catchError((_) {});
       return stopFuture;
     }
 
     controller.onListen = () async {
-      await _pendingStop;
+      try {
+        await _pendingStop.timeout(const Duration(seconds: 2));
+      } catch (_) {}
       if (controller.isClosed || stopping) return;
 
       // Required because `_androidtvremote2._tcp` exceeds RFC 6763's 15-char
@@ -65,11 +69,23 @@ final class NsdDiscoverySource implements DiscoverySource {
       });
 
       for (final serviceType in _serviceTypes) {
+        if (controller.isClosed || stopping) break;
         try {
-          final discovery = await nsd.startDiscovery(
-            serviceType,
-            ipLookupType: nsd.IpLookupType.v4,
-          );
+          final discovery = await nsd
+              .startDiscovery(
+                serviceType,
+                ipLookupType: nsd.IpLookupType.v4,
+              )
+              .timeout(const Duration(seconds: 4));
+          if (controller.isClosed || stopping) {
+            unawaited(
+              nsd
+                  .stopDiscovery(discovery)
+                  .timeout(const Duration(seconds: 2))
+                  .catchError((_) {}),
+            );
+            break;
+          }
           discoveries.add(discovery);
 
           discovery.addServiceListener((service, status) {

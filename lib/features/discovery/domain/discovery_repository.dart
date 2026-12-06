@@ -37,7 +37,7 @@ abstract interface class DiscoverySource {
 /// Coordinates endpoint discovery, deduplication, and protocol identification.
 abstract interface class DiscoveryRepository {
   Stream<List<DeviceDescriptor>> discoverDevices({
-    Duration timeout = const Duration(seconds: 8),
+    Duration timeout = const Duration(seconds: 5),
   });
 
   Future<DeviceDescriptor> probeManualHost(String rawHost);

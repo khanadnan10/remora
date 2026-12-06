@@ -5,12 +5,17 @@ import '../features/discovery/presentation/screens/find_tvs_screen.dart';
 import '../features/pairing/presentation/screens/pairing_screen.dart';
 import '../features/remote/presentation/screens/remote_screen.dart';
 import '../features/settings/presentation/screens/about_privacy_screen.dart';
+import '../features/splash/presentation/screens/splash_screen.dart';
 
 /// Declarative GoRouter configuration for Remora.
 GoRouter createAppRouter() {
   return GoRouter(
-    initialLocation: '/find-tvs',
+    initialLocation: '/splash',
     routes: [
+      GoRoute(
+        path: '/splash',
+        builder: (context, state) => const SplashScreen(),
+      ),
       GoRoute(
         path: '/find-tvs',
         builder: (context, state) => const FindTvsScreen(),

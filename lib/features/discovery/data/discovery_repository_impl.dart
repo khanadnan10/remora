@@ -19,7 +19,7 @@ final class DiscoveryRepositoryImpl implements DiscoveryRepository {
 
   @override
   Stream<List<DeviceDescriptor>> discoverDevices({
-    Duration timeout = const Duration(seconds: 8),
+    Duration timeout = const Duration(seconds: 5),
   }) async* {
     final byId = <String, DeviceDescriptor>{};
 
