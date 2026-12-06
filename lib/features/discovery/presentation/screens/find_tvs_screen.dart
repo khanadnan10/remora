@@ -10,10 +10,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/providers.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../devices/domain/device_models.dart';
+import '../../../settings/presentation/screens/settings_screen.dart';
 import '../../domain/discovery_repository.dart';
-import '../widgets/add_ip_sheet.dart';
 import '../widgets/pull_to_refresh_bar.dart';
-import '../widgets/troubleshooting_sheet.dart';
 
 /// Primary discovery screen matching `design/remora_ui.png` (Find TVs).
 class FindTvsScreen extends ConsumerStatefulWidget {
@@ -30,12 +29,33 @@ class _FindTvsScreenState extends ConsumerState<FindTvsScreen> {
 
   double _pullOffset = 0;
   bool _showStatusMessage = true;
+  int _selectedIndex = 0;
   Timer? _statusTimer;
+  late final PageController _pageController;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController(initialPage: _selectedIndex);
+  }
 
   @override
   void dispose() {
     _statusTimer?.cancel();
+    _pageController.dispose();
     super.dispose();
+  }
+
+  void _selectTab(int index) {
+    if (index == _selectedIndex) return;
+    setState(() => _selectedIndex = index);
+    unawaited(
+      _pageController.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic,
+      ),
+    );
   }
 
   void _scheduleStatusHide() {
@@ -45,26 +65,6 @@ class _FindTvsScreenState extends ConsumerState<FindTvsScreen> {
         setState(() => _showStatusMessage = false);
       }
     });
-  }
-
-  Future<void> _openAddIp(BuildContext context) async {
-    final descriptor = await showModalBottomSheet<DeviceDescriptor>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      builder: (_) => const AddIpSheet(),
-    );
-    if (descriptor != null && context.mounted) {
-      _onDeviceSelected(context, descriptor);
-    }
-  }
-
-  void _openTroubleshooting(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      builder: (_) => const TroubleshootingSheet(),
-    );
   }
 
   Future<void> _openRenameSheet(
@@ -169,6 +169,16 @@ class _FindTvsScreenState extends ConsumerState<FindTvsScreen> {
     }
   }
 
+  void _showNoTvsSnackBar(BuildContext context) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('No TVs found nearby. Pull down to scan again.'),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<DiscoveryState>(discoveryControllerProvider, (previous, next) {
@@ -178,14 +188,21 @@ class _FindTvsScreenState extends ConsumerState<FindTvsScreen> {
           setState(() => _showStatusMessage = true);
         }
       } else if (next is DiscoveryEmpty) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context)
-            ..hideCurrentSnackBar()
-            ..showSnackBar(
-              const SnackBar(
-                content: Text('No TVs found nearby. Pull down to scan again.'),
-              ),
-            );
+        final savedAsync = ref.read(savedDevicesProvider);
+        if (savedAsync.hasValue) {
+          if (savedAsync.requireValue.isEmpty && context.mounted) {
+            _showNoTvsSnackBar(context);
+          }
+        } else {
+          unawaited(
+            ref.read(savedDevicesProvider.future).then((saved) {
+              if (saved.isEmpty &&
+                  context.mounted &&
+                  ref.read(discoveryControllerProvider) is DiscoveryEmpty) {
+                _showNoTvsSnackBar(context);
+              }
+            }),
+          );
         }
       } else if (next is DiscoveryResults || next is DiscoveryError) {
         if (!_showStatusMessage) {
@@ -203,103 +220,162 @@ class _FindTvsScreenState extends ConsumerState<FindTvsScreen> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) {
-          _confirmExit(context);
+          if (_selectedIndex != 0) {
+            _selectTab(0);
+          } else {
+            _confirmExit(context);
+          }
         }
       },
       child: Scaffold(
-        floatingActionButton: Material(
-          color: AppColors.surfaceContainer,
-          shape: const CircleBorder(),
-          elevation: 2,
-          clipBehavior: Clip.antiAlias,
-          child: SizedBox(
-            width: 56,
-            height: 56,
-            child: PopupMenuButton<_FindTvsMenuAction>(
-              tooltip: 'More options',
-              icon: const Icon(CupertinoIcons.ellipsis),
-              onSelected: (action) {
-                switch (action) {
-                  case _FindTvsMenuAction.addIp:
-                    _openAddIp(context);
-                  case _FindTvsMenuAction.troubleshooting:
-                    _openTroubleshooting(context);
-                  case _FindTvsMenuAction.about:
-                    context.push('/about');
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: _FindTvsMenuAction.addIp,
-                  child: Text('Add TV by IP'),
-                ),
-                PopupMenuItem(
-                  value: _FindTvsMenuAction.troubleshooting,
-                  child: Text('Troubleshooting'),
-                ),
-                PopupMenuItem(
-                  value: _FindTvsMenuAction.about,
-                  child: Text('About & Privacy'),
-                ),
-              ],
-            ),
-          ),
+        extendBody: true,
+        bottomNavigationBar: _FloatingBottomNavBar(
+          selectedIndex: _selectedIndex,
+          onSelect: _selectTab,
         ),
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _StatusHeader(
-                  state: discoveryState,
-                  pullProgress: pullProgress,
-                  showStatusMessage: _showStatusMessage,
-                ),
-                const SizedBox(height: 16),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Listener(
-                      onPointerUp: (_) => _onPullRelease(),
-                      onPointerCancel: (_) => _onPullRelease(),
-                      child: NotificationListener<ScrollNotification>(
-                        onNotification: _onScrollNotification,
-                        child: _DeviceListBody(
-                          state: discoveryState,
-                          savedDevices:
-                              savedDevicesAsync.valueOrNull ?? const [],
-                          onRefresh: () => ref
-                              .read(discoveryControllerProvider.notifier)
-                              .startScan(),
-                          onSelectDevice: (d) => _onDeviceSelected(context, d),
-                          onLongPressDevice: (d) {
-                            if (d.isPaired) {
-                              _openRenameSheet(context, ref, d);
-                            }
-                          },
-                          onForgetDevice: (d) async {
-                            await ref
-                                .read(savedDevicesStoreProvider)
-                                .forget(d.id);
-                            ref.invalidate(savedDevicesProvider);
-                            await ref.read(savedDevicesProvider.future);
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context)
-                                ..hideCurrentSnackBar()
-                                ..showSnackBar(
-                                  SnackBar(
-                                    content: Text('Removed ${d.displayName}'),
-                                  ),
-                                );
-                            }
-                          },
+        body: PageView(
+          controller: _pageController,
+          physics: const NeverScrollableScrollPhysics(),
+          children: [
+            _KeepAlivePage(
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _StatusHeader(
+                        state: discoveryState,
+                        pullProgress: pullProgress,
+                        showStatusMessage: _showStatusMessage,
+                      ),
+                      const SizedBox(height: 16),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: Listener(
+                            onPointerUp: (_) => _onPullRelease(),
+                            onPointerCancel: (_) => _onPullRelease(),
+                            child: NotificationListener<ScrollNotification>(
+                              onNotification: _onScrollNotification,
+                              child: _DeviceListBody(
+                                state: discoveryState,
+                                savedDevices:
+                                    savedDevicesAsync.valueOrNull ?? const [],
+                                onRefresh: () => ref
+                                    .read(discoveryControllerProvider.notifier)
+                                    .startScan(),
+                                onSelectDevice: (d) =>
+                                    _onDeviceSelected(context, d),
+                                onLongPressDevice: (d) {
+                                  if (d.isPaired) {
+                                    _openRenameSheet(context, ref, d);
+                                  }
+                                },
+                                onForgetDevice: (d) async {
+                                  await ref
+                                      .read(savedDevicesStoreProvider)
+                                      .forget(d.id);
+                                  ref.invalidate(savedDevicesProvider);
+                                  await ref.read(savedDevicesProvider.future);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context)
+                                      ..hideCurrentSnackBar()
+                                      ..showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Removed ${d.displayName}',
+                                          ),
+                                        ),
+                                      );
+                                  }
+                                },
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ),
-              ],
+              ),
+            ),
+            _KeepAlivePage(
+              child: SettingsScreen(
+                onDeviceAdded: (d) => _onDeviceSelected(context, d),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _KeepAlivePage extends StatefulWidget {
+  const _KeepAlivePage({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KeepAlivePage> createState() => _KeepAlivePageState();
+}
+
+class _KeepAlivePageState extends State<_KeepAlivePage>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
+class _FloatingBottomNavBar extends StatelessWidget {
+  const _FloatingBottomNavBar({
+    required this.selectedIndex,
+    required this.onSelect,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+        child: Center(
+          heightFactor: 1.0,
+          child: Material(
+            color: AppColors.surfaceContainer,
+            elevation: 6,
+            borderRadius: BorderRadius.circular(28),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.all(6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _NavBarItem(
+                    icon: CupertinoIcons.tv,
+                    label: 'TVs',
+                    selected: selectedIndex == 0,
+                    onTap: () => onSelect(0),
+                  ),
+                  const SizedBox(width: 4),
+                  _NavBarItem(
+                    icon: CupertinoIcons.gear_alt,
+                    label: 'Settings',
+                    selected: selectedIndex == 1,
+                    onTap: () => onSelect(1),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -308,7 +384,86 @@ class _FindTvsScreenState extends ConsumerState<FindTvsScreen> {
   }
 }
 
-enum _FindTvsMenuAction { addIp, troubleshooting, about }
+class _NavBarItem extends StatelessWidget {
+  const _NavBarItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final targetFg = selected ? AppColors.onPrimary : AppColors.textSecondary;
+    return Semantics(
+      label: label,
+      selected: selected,
+      button: true,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(22),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: AnimatedPadding(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: EdgeInsets.symmetric(
+                horizontal: selected ? 20 : 16,
+                vertical: 10,
+              ),
+              child: TweenAnimationBuilder<Color?>(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                tween: ColorTween(end: targetFg),
+                builder: (context, fg, _) {
+                  final color = fg ?? targetFg;
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 18, color: color),
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        child: selected
+                            ? Padding(
+                                padding: const EdgeInsets.only(left: 8),
+                                child: Text(
+                                  label,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelLarge
+                                      ?.copyWith(
+                                        color: color,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _StatusHeader extends StatelessWidget {
   const _StatusHeader({
@@ -406,11 +561,14 @@ class _DeviceListBody extends StatelessWidget {
     if (discovered.isEmpty && offlineSaved.isEmpty) {
       return LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 88),
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
           child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            constraints: BoxConstraints(
+              minHeight: math.max(0.0, constraints.maxHeight - 88),
+            ),
             child: Center(
               child: state is DiscoveryScanning
                   ? const _EmptyScanningShimmer()
@@ -421,17 +579,24 @@ class _DeviceListBody extends StatelessWidget {
       );
     }
 
+    final resolvedDiscovered = [
+      for (final raw in discovered)
+        () {
+          final saved = savedById[raw.id];
+          return raw.copyWith(
+            isPaired: raw.isPaired || saved != null,
+            alias: saved?.alias ?? raw.alias,
+          );
+        }(),
+    ];
+    final pairedNearby =
+        resolvedDiscovered.where((d) => d.isPaired).toList(growable: false);
+    final foundNearby =
+        resolvedDiscovered.where((d) => !d.isPaired).toList(growable: false);
+
     final items = <Widget>[
       if (offlineSaved.isNotEmpty) ...[
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            'Saved TVs',
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-          ),
-        ),
+        const _SectionHeader('Saved TVs'),
         for (final saved in offlineSaved) ...[
           _DismissibleDeviceCard(
             device: saved,
@@ -441,50 +606,60 @@ class _DeviceListBody extends StatelessWidget {
           ),
           const SizedBox(height: 10),
         ],
-        if (discovered.isNotEmpty) const SizedBox(height: 6),
+        if (pairedNearby.isNotEmpty || foundNearby.isNotEmpty)
+          const SizedBox(height: 6),
       ],
-      if (discovered.isNotEmpty) ...[
-        if (offlineSaved.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              'Nearby TVs',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-            ),
+      if (pairedNearby.isNotEmpty) ...[
+        const _SectionHeader('Paired TVs'),
+        for (final device in pairedNearby) ...[
+          _DismissibleDeviceCard(
+            device: device,
+            onTap: () => onSelectDevice(device),
+            onLongPress: () => onLongPressDevice(device),
+            onForget: () => onForgetDevice(device),
           ),
-        for (final raw in discovered) ...[
-          () {
-            final saved = savedById[raw.id];
-            final resolved = raw.copyWith(
-              isPaired: raw.isPaired || saved != null,
-              alias: saved?.alias ?? raw.alias,
-            );
-            if (resolved.isPaired) {
-              return _DismissibleDeviceCard(
-                device: resolved,
-                onTap: () => onSelectDevice(resolved),
-                onLongPress: () => onLongPressDevice(resolved),
-                onForget: () => onForgetDevice(resolved),
-              );
-            }
-            return _DeviceCard(
-              device: resolved,
-              onTap: () => onSelectDevice(resolved),
-              onLongPress: () => onLongPressDevice(resolved),
-            );
-          }(),
+          const SizedBox(height: 10),
+        ],
+        if (foundNearby.isNotEmpty) const SizedBox(height: 6),
+      ],
+      if (foundNearby.isNotEmpty) ...[
+        const _SectionHeader('Found TVs'),
+        for (final device in foundNearby) ...[
+          _DeviceCard(
+            device: device,
+            onTap: () => onSelectDevice(device),
+            onLongPress: () => onLongPressDevice(device),
+          ),
           const SizedBox(height: 10),
         ],
       ],
     ];
 
     return ListView(
+      padding: const EdgeInsets.only(bottom: 96),
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
       ),
       children: items,
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        title,
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+              color: AppColors.textSecondary,
+            ),
+      ),
     );
   }
 }

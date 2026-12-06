@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -55,12 +56,15 @@ void main() {
       ),
     );
 
-    expect(find.byTooltip('More options'), findsOneWidget);
+    expect(find.text('TVs'), findsOneWidget);
+    expect(find.text('Settings'), findsNothing);
+    expect(find.byIcon(CupertinoIcons.gear_alt), findsOneWidget);
     expect(find.byType(PullToRefreshBar), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
 
+    expect(find.text('Found TVs'), findsOneWidget);
     expect(find.text('XStream_Smart_Box_001'), findsOneWidget);
     expect(find.text('192.168.1.9'), findsOneWidget);
     expect(find.text('Add IP'), findsNothing);
@@ -199,6 +203,10 @@ void main() {
     expect(find.text('Saved TVs'), findsOneWidget);
     expect(find.text('Bedroom TV'), findsOneWidget);
     expect(find.text('192.168.1.44 • Paired'), findsOneWidget);
+    expect(
+      find.text('No TVs found nearby. Pull down to scan again.'),
+      findsNothing,
+    );
   });
 
   testWidgets('FindTvsScreen shows exit confirmation dialog on back press', (
@@ -232,7 +240,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Exit Remora?'), findsNothing);
-    expect(find.byTooltip('More options'), findsOneWidget);
+    expect(find.text('TVs'), findsOneWidget);
   });
 
   testWidgets('FindTvsScreen supports pull-to-refresh', (tester) async {
@@ -265,6 +273,7 @@ void main() {
     }
 
     expect(find.text('1 device found on Wi-Fi'), findsOneWidget);
+    expect(find.text('Found TVs'), findsOneWidget);
     expect(find.text('XStream_Smart_Box_001'), findsOneWidget);
   });
 
@@ -343,6 +352,79 @@ void main() {
 
     expect(fakeStore.forgottenIds, ['saved-1']);
     expect(find.text('Bedroom TV'), findsNothing);
+  });
+
+  testWidgets('FindTvsScreen switches between TVs and Settings tabs', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          wifiCheckProvider.overrideWithValue(() async => true),
+          discoverySourceProvider.overrideWithValue(_EmptySource()),
+          savedDevicesProvider.overrideWith((ref) async => const []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const FindTvsScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('TVs'), findsOneWidget);
+    expect(find.text('Settings'), findsNothing);
+    expect(find.byIcon(CupertinoIcons.gear_alt), findsOneWidget);
+
+    await tester.tap(find.byIcon(CupertinoIcons.gear_alt));
+    await tester.pumpAndSettle();
+
+    expect(find.text('TVs'), findsNothing);
+    expect(find.text('Add TV by IP'), findsOneWidget);
+    expect(find.text('Troubleshooting'), findsOneWidget);
+    expect(find.text('About & Privacy'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('TVs'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('TVs'), findsOneWidget);
+    expect(find.text('No TVs found yet'), findsOneWidget);
+  });
+
+  testWidgets('FindTvsScreen shows Paired TVs header for paired discovered TV',
+      (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          wifiCheckProvider.overrideWithValue(() async => true),
+          discoverySourceProvider.overrideWithValue(MockDiscoverySource()),
+          protocolRegistryProvider.overrideWithValue(
+            ProtocolRegistry([MockRemoteProtocol()]),
+          ),
+          savedDevicesProvider.overrideWith(
+            (ref) async => const [
+              SavedDevice(
+                id: 'mock:192.168.1.9',
+                name: 'XStream_Smart_Box_001',
+                lastKnownHost: '192.168.1.9',
+                protocolId: 'mock_tv_protocol',
+              ),
+            ],
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const FindTvsScreen(),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Paired TVs'), findsOneWidget);
+    expect(find.text('XStream_Smart_Box_001'), findsOneWidget);
   });
 }
 
