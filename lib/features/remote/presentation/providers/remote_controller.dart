@@ -303,6 +303,13 @@ final class RemoteController
     }
   }
 
+  void clearCommandError() {
+    final current = state;
+    if (current is RemoteConnected && current.lastCommandError != null) {
+      state = current.copyWith(clearError: true);
+    }
+  }
+
   Future<void> disconnect({bool emitDisconnected = false}) async {
     _disposed = true;
     await _connectivitySub?.cancel();

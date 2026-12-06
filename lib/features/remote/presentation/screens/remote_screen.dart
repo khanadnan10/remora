@@ -16,7 +16,7 @@ import '../widgets/voice_listening_bar.dart';
 
 /// Physical-remote-inspired control screen matching `design/remora_ui.png`
 /// and `DESIGN_SYSTEM.md`.
-class RemoteScreen extends ConsumerWidget {
+class RemoteScreen extends ConsumerStatefulWidget {
   const RemoteScreen({
     super.key,
     required this.device,
@@ -25,13 +25,26 @@ class RemoteScreen extends ConsumerWidget {
   final DeviceDescriptor device;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<RemoteScreen> createState() => _RemoteScreenState();
+}
+
+class _RemoteScreenState extends ConsumerState<RemoteScreen> {
+  bool _isMicDialogOpen = false;
+  String? _pendingDisconnectMessage;
+
+  @override
+  Widget build(BuildContext context) {
+    final device = widget.device;
     ref.listen<RemoteSessionState>(
       remoteSessionProvider(device),
       (previous, next) {
         if (next is RemoteDisconnected && context.mounted) {
           final message =
               next.failure?.userMessage ?? 'Disconnected from ${device.name}.';
+          if (_isMicDialogOpen) {
+            _pendingDisconnectMessage = message;
+            return;
+          }
           ScaffoldMessenger.of(context)
             ..hideCurrentSnackBar()
             ..showSnackBar(SnackBar(content: Text(message)));
@@ -40,6 +53,7 @@ class RemoteScreen extends ConsumerWidget {
             next.lastCommandError is MicrophonePermissionDenied &&
             (previous is! RemoteConnected ||
                 previous.lastCommandError is! MicrophonePermissionDenied) &&
+            !_isMicDialogOpen &&
             context.mounted) {
           _showMicrophoneRationaleDialog(context);
         }
@@ -458,28 +472,47 @@ class RemoteScreen extends ConsumerWidget {
   }
 
   Future<void> _showMicrophoneRationaleDialog(BuildContext context) async {
-    final openSettings = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Microphone access needed'),
-        content: const Text(
-          'Remora uses the microphone only when you tap Assistant to stream voice commands directly to your TV over local Wi-Fi.\n\n'
-          'Enable Microphone permission in App Settings to use voice search.',
+    _isMicDialogOpen = true;
+    try {
+      final openSettings = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: const Text('Microphone access needed'),
+          content: const Text(
+            'Remora uses the microphone only when you tap Assistant to stream voice commands directly to your TV over local Wi-Fi.\n\n'
+            'Enable Microphone permission in App Settings to use voice search.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Not now'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Open Settings'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Not now'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Open Settings'),
-          ),
-        ],
-      ),
-    );
-    if (openSettings == true) {
-      await AppSettingsLauncher.openAppSettings();
+      );
+      if (mounted) {
+        ref
+            .read(remoteSessionProvider(widget.device).notifier)
+            .clearCommandError();
+      }
+      if (openSettings == true) {
+        await AppSettingsLauncher.openAppSettings();
+      }
+    } finally {
+      _isMicDialogOpen = false;
+      final disconnectMessage = _pendingDisconnectMessage;
+      _pendingDisconnectMessage = null;
+      if (disconnectMessage != null && context.mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(disconnectMessage)));
+        context.go('/find-tvs');
+      }
     }
   }
 
