@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/app_colors.dart';
@@ -39,7 +40,7 @@ class DPadCluster extends StatelessWidget {
             top: 6,
             child: _DirectionalButton(
               label: 'Up',
-              icon: Icons.keyboard_arrow_up,
+              icon: CupertinoIcons.chevron_up,
               enabled: isKeyEnabled(RemoteKey.up),
               onPressed: () => onKey(RemoteKey.up),
             ),
@@ -49,7 +50,7 @@ class DPadCluster extends StatelessWidget {
             bottom: 6,
             child: _DirectionalButton(
               label: 'Down',
-              icon: Icons.keyboard_arrow_down,
+              icon: CupertinoIcons.chevron_down,
               enabled: isKeyEnabled(RemoteKey.down),
               onPressed: () => onKey(RemoteKey.down),
             ),
@@ -59,7 +60,7 @@ class DPadCluster extends StatelessWidget {
             left: 6,
             child: _DirectionalButton(
               label: 'Left',
-              icon: Icons.keyboard_arrow_left,
+              icon: CupertinoIcons.chevron_left,
               enabled: isKeyEnabled(RemoteKey.left),
               onPressed: () => onKey(RemoteKey.left),
             ),
@@ -69,7 +70,7 @@ class DPadCluster extends StatelessWidget {
             right: 6,
             child: _DirectionalButton(
               label: 'Right',
-              icon: Icons.keyboard_arrow_right,
+              icon: CupertinoIcons.chevron_right,
               enabled: isKeyEnabled(RemoteKey.right),
               onPressed: () => onKey(RemoteKey.right),
             ),

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,63 +40,15 @@ class FindTvsScreen extends ConsumerWidget {
     WidgetRef ref,
     DeviceDescriptor device,
   ) async {
-    final textController = TextEditingController(text: device.alias ?? '');
     final newAlias = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
-      builder: (context) {
-        final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Set device nickname',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                device.name,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: textController,
-                autofocus: true,
-                textInputAction: TextInputAction.done,
-                decoration: InputDecoration(
-                  labelText: 'Nickname',
-                  hintText: device.name,
-                ),
-                onSubmitted: (value) => Navigator.of(context).pop(value),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Cancel'),
-                  ),
-                  const SizedBox(width: 12),
-                  FilledButton(
-                    onPressed: () =>
-                        Navigator.of(context).pop(textController.text),
-                    child: const Text('Save'),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
+      builder: (_) => _RenameDeviceSheet(
+        deviceName: device.name,
+        initialAlias: device.alias,
+      ),
     );
-    textController.dispose();
 
     if (newAlias != null) {
       await ref
@@ -161,29 +114,36 @@ class FindTvsScreen extends ConsumerWidget {
       },
       child: Scaffold(
         appBar: AppBar(
-          leading: const Icon(Icons.wifi),
-          title: const Text('Find TVs'),
           actions: [
-            PopupMenuButton<_FindTvsMenuAction>(
-              tooltip: 'More options',
-              onSelected: (action) {
-                switch (action) {
-                  case _FindTvsMenuAction.addIp:
-                    _openAddIp(context);
-                  case _FindTvsMenuAction.troubleshooting:
-                    _openTroubleshooting(context);
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: _FindTvsMenuAction.addIp,
-                  child: Text('Add TV by IP'),
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Material(
+                color: AppColors.surfaceContainer,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: PopupMenuButton<_FindTvsMenuAction>(
+                  tooltip: 'More options',
+                  icon: const Icon(CupertinoIcons.ellipsis),
+                  onSelected: (action) {
+                    switch (action) {
+                      case _FindTvsMenuAction.addIp:
+                        _openAddIp(context);
+                      case _FindTvsMenuAction.troubleshooting:
+                        _openTroubleshooting(context);
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: _FindTvsMenuAction.addIp,
+                      child: Text('Add TV by IP'),
+                    ),
+                    PopupMenuItem(
+                      value: _FindTvsMenuAction.troubleshooting,
+                      child: Text('Troubleshooting & privacy'),
+                    ),
+                  ],
                 ),
-                PopupMenuItem(
-                  value: _FindTvsMenuAction.troubleshooting,
-                  child: Text('Troubleshooting & privacy'),
-                ),
-              ],
+              ),
             ),
           ],
         ),
@@ -314,7 +274,7 @@ class _DeviceListBody extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(
-                      Icons.tv_off_outlined,
+                      CupertinoIcons.tv,
                       size: 48,
                       color: AppColors.textSecondary,
                     ),
@@ -329,7 +289,7 @@ class _DeviceListBody extends StatelessWidget {
                     const SizedBox(height: 16),
                     FilledButton.icon(
                       onPressed: onRefresh,
-                      icon: const Icon(Icons.refresh),
+                      icon: const Icon(CupertinoIcons.refresh),
                       label: const Text('Retry scan'),
                     ),
                     const SizedBox(height: 8),
@@ -436,7 +396,11 @@ class _DeviceCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              const Icon(Icons.tv, size: 28, color: AppColors.textPrimary),
+              const Icon(
+                CupertinoIcons.tv,
+                size: 28,
+                color: AppColors.textPrimary,
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -463,11 +427,95 @@ class _DeviceCard extends StatelessWidget {
                 ),
               ),
               const Icon(
-                Icons.chevron_right,
+                CupertinoIcons.chevron_right,
+                size: 18,
                 color: AppColors.textSecondary,
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RenameDeviceSheet extends StatefulWidget {
+  const _RenameDeviceSheet({
+    required this.deviceName,
+    this.initialAlias,
+  });
+
+  final String deviceName;
+  final String? initialAlias;
+
+  @override
+  State<_RenameDeviceSheet> createState() => _RenameDeviceSheetState();
+}
+
+class _RenameDeviceSheetState extends State<_RenameDeviceSheet> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialAlias ?? '');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Set device nickname',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              widget.deviceName,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: 'Nickname',
+                hintText: widget.deviceName,
+              ),
+              onSubmitted: (value) => Navigator.of(context).pop(value),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 12),
+                FilledButton(
+                  onPressed: () => Navigator.of(context).pop(_controller.text),
+                  child: const Text('Save'),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

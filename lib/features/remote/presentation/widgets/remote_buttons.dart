@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/app_colors.dart';
@@ -109,7 +110,7 @@ class RemoteRockerPill extends StatelessWidget {
                   width: 64,
                   height: 48,
                   child: Icon(
-                    Icons.add,
+                    CupertinoIcons.plus,
                     color: upEnabled
                         ? AppColors.textPrimary
                         : AppColors.textSecondary.withValues(alpha: 0.35),
@@ -142,7 +143,7 @@ class RemoteRockerPill extends StatelessWidget {
                   width: 64,
                   height: 48,
                   child: Icon(
-                    Icons.remove,
+                    CupertinoIcons.minus,
                     color: downEnabled
                         ? AppColors.textPrimary
                         : AppColors.textSecondary.withValues(alpha: 0.35),

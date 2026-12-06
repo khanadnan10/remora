@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/app_colors.dart';
@@ -125,7 +126,7 @@ class _PulsingMicIconState extends State<_PulsingMicIcon>
         CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
       ),
       child: const Icon(
-        Icons.mic,
+        CupertinoIcons.mic,
         color: AppColors.primary,
         size: 24,
       ),

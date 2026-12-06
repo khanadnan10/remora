@@ -1,32 +1,33 @@
 import 'package:flutter/material.dart';
 
-/// Semantic color tokens for Remora's dark Material 3 UI.
+/// Uber Rides-inspired dark-mode color tokens for Remora.
 ///
-/// Follows the charcoal/near-black palette from `DESIGN_SYSTEM.md` and
-/// `design/remora_ui.png` without gradients or neon effects.
+/// Pure black canvas (`#000000`), elevated charcoal surfaces, crisp white
+/// primary actions, and restrained Uber Blue (`#276EF1`) for progress/focus.
 abstract final class AppColors {
-  static const Color background = Color(0xFF121214);
-  static const Color surface = Color(0xFF1C1C1F);
-  static const Color surfaceContainer = Color(0xFF242428);
-  static const Color surfaceContainerHigh = Color(0xFF2E2E33);
-  static const Color outline = Color(0xFF3A3A40);
+  static const Color background = Color(0xFF000000);
+  static const Color surface = Color(0xFF141414);
+  static const Color surfaceContainer = Color(0xFF1F1F1F);
+  static const Color surfaceContainerHigh = Color(0xFF2B2B2B);
+  static const Color outline = Color(0xFF333333);
 
-  static const Color primary = Color(0xFF6EA8FE);
-  static const Color onPrimary = Color(0xFF0A192F);
+  static const Color primary = Color(0xFFFFFFFF);
+  static const Color onPrimary = Color(0xFF000000);
+  static const Color accentBlue = Color(0xFF276EF1);
 
-  static const Color textPrimary = Color(0xFFF2F2F7);
-  static const Color textSecondary = Color(0xFF9E9EA7);
+  static const Color textPrimary = Color(0xFFFFFFFF);
+  static const Color textSecondary = Color(0xFFA6A6A6);
 
-  static const Color error = Color(0xFFE53935);
-  static const Color success = Color(0xFF4CAF50);
-  static const Color warning = Color(0xFFFBC02D);
+  static const Color error = Color(0xFFE11900);
+  static const Color success = Color(0xFF05944F);
+  static const Color warning = Color(0xFFFFC043);
 
   // Physical-remote functional accents (used sparingly for key recognition).
-  static const Color powerRed = Color(0xFFE53935);
-  static const Color recordRed = Color(0xFFE53935);
-  static const Color dotRed = Color(0xFFE53935);
-  static const Color dotYellow = Color(0xFFFBC02D);
-  static const Color dotBlue = Color(0xFF42A5F5);
+  static const Color powerRed = Color(0xFFE11900);
+  static const Color recordRed = Color(0xFFE11900);
+  static const Color dotRed = Color(0xFFE11900);
+  static const Color dotYellow = Color(0xFFFFC043);
+  static const Color dotBlue = Color(0xFF276EF1);
   static const Color assistantBlue = Color(0xFF4285F4);
   static const Color assistantRed = Color(0xFFEA4335);
   static const Color assistantYellow = Color(0xFFFBBC05);

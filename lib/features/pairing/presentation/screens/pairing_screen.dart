@@ -1,9 +1,11 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_theme.dart';
 import '../../../../protocols/remote_protocol.dart';
 import '../../../devices/domain/device_models.dart';
 import '../../domain/pairing_state.dart';
@@ -64,7 +66,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                   padding: const EdgeInsets.all(16),
                   child: Row(
                     children: [
-                      const Icon(Icons.tv, size: 32),
+                      const Icon(CupertinoIcons.tv, size: 32),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
@@ -122,7 +124,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: AppColors.error.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppRadius.all,
                     border: Border.all(
                       color: AppColors.error.withValues(alpha: 0.45),
                     ),
@@ -131,7 +133,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Icon(
-                        Icons.error_outline,
+                        CupertinoIcons.exclamationmark_circle,
                         color: AppColors.error,
                         size: 20,
                       ),
@@ -182,7 +184,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                         }
                       },
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
+                        minimumSize: const Size.fromHeight(54),
                       ),
                       child: const Text('Cancel'),
                     ),
@@ -205,7 +207,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                               }
                             },
                       style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
+                        minimumSize: const Size.fromHeight(54),
                       ),
                       child: isBusy
                           ? const SizedBox(

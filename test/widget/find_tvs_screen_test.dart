@@ -39,9 +39,8 @@ void main() {
       ),
     );
 
-    expect(find.text('Find TVs'), findsOneWidget);
-    expect(find.text('Scanning for Android TVs...'), findsOneWidget);
     expect(find.byTooltip('More options'), findsOneWidget);
+    expect(find.text('Scanning for Android TVs...'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
@@ -141,7 +140,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Exit Remora?'), findsNothing);
-    expect(find.text('Find TVs'), findsOneWidget);
+    expect(find.byTooltip('More options'), findsOneWidget);
   });
 
   testWidgets('FindTvsScreen supports pull-to-refresh', (tester) async {
@@ -208,5 +207,11 @@ void main() {
 
     expect(find.text('Set device nickname'), findsOneWidget);
     expect(find.text('Save'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Living Room TV');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Set device nickname'), findsNothing);
   });
 }

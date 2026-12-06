@@ -176,7 +176,7 @@ void main() {
 
     expect(find.text('Remote'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Back'));
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
     expect(find.text('Find TVs Home'), findsOneWidget);

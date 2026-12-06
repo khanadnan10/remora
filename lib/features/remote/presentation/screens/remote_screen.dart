@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -96,7 +97,7 @@ class RemoteScreen extends ConsumerWidget {
                 onPressed: keyEnabled(RemoteKey.power)
                     ? () => pressKey(RemoteKey.power)
                     : null,
-                icon: const Icon(Icons.power_settings_new),
+                icon: const Icon(CupertinoIcons.power),
               ),
             PopupMenuButton<_RemoteMenuAction>(
               tooltip: 'Connection options',
@@ -184,7 +185,7 @@ class RemoteScreen extends ConsumerWidget {
                                     enabled: keyEnabled(RemoteKey.power),
                                     onPressed: () => pressKey(RemoteKey.power),
                                     child: const Icon(
-                                      Icons.power_settings_new,
+                                      CupertinoIcons.power,
                                       color: AppColors.powerRed,
                                     ),
                                   ),
@@ -199,7 +200,8 @@ class RemoteScreen extends ConsumerWidget {
                                     isCircular: true,
                                     enabled: keyEnabled(RemoteKey.mute),
                                     onPressed: () => pressKey(RemoteKey.mute),
-                                    child: const Icon(Icons.volume_off),
+                                    child: const Icon(
+                                        CupertinoIcons.speaker_slash),
                                   ),
                                 ],
                               ),
@@ -254,7 +256,7 @@ class RemoteScreen extends ConsumerWidget {
                                     isCircular: true,
                                     enabled: keyEnabled(RemoteKey.back),
                                     onPressed: () => pressKey(RemoteKey.back),
-                                    child: const Icon(Icons.arrow_back),
+                                    child: const Icon(CupertinoIcons.back),
                                   ),
                                   RemotePillButton(
                                     label: isVoiceListening
@@ -266,7 +268,7 @@ class RemoteScreen extends ConsumerWidget {
                                     onPressed: controller.toggleVoice,
                                     child: isVoiceListening
                                         ? const Icon(
-                                            Icons.mic,
+                                            CupertinoIcons.mic,
                                             color: AppColors.primary,
                                           )
                                         : const _AssistantDotsIcon(),
@@ -276,7 +278,7 @@ class RemoteScreen extends ConsumerWidget {
                                     isCircular: true,
                                     enabled: keyEnabled(RemoteKey.menu),
                                     onPressed: () => pressKey(RemoteKey.menu),
-                                    child: const Icon(Icons.menu),
+                                    child: const Icon(CupertinoIcons.bars),
                                   ),
                                 ],
                               ),
@@ -303,7 +305,7 @@ class RemoteScreen extends ConsumerWidget {
                                     isCircular: true,
                                     enabled: keyEnabled(RemoteKey.home),
                                     onPressed: () => pressKey(RemoteKey.home),
-                                    child: const Icon(Icons.home),
+                                    child: const Icon(CupertinoIcons.home),
                                   ),
                                   RemoteRockerPill(
                                     title: 'CH',
@@ -390,7 +392,8 @@ class RemoteScreen extends ConsumerWidget {
                                     label: 'Mute',
                                     enabled: keyEnabled(RemoteKey.mute),
                                     onPressed: () => pressKey(RemoteKey.mute),
-                                    child: const Icon(Icons.volume_off),
+                                    child: const Icon(
+                                        CupertinoIcons.speaker_slash),
                                   ),
                                   RemotePillButton(
                                     label: '0',
@@ -442,34 +445,13 @@ class RemoteScreen extends ConsumerWidget {
     WidgetRef ref,
     DeviceDescriptor target,
   ) async {
-    final textController = TextEditingController(text: target.alias ?? '');
     final newAlias = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Rename device'),
-        content: TextField(
-          controller: textController,
-          autofocus: true,
-          textInputAction: TextInputAction.done,
-          decoration: InputDecoration(
-            labelText: 'Nickname',
-            hintText: target.name,
-          ),
-          onSubmitted: (value) => Navigator.of(context).pop(value),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(textController.text),
-            child: const Text('Save'),
-          ),
-        ],
+      builder: (_) => _RenameDeviceDialog(
+        deviceName: target.name,
+        initialAlias: target.alias,
       ),
     );
-    textController.dispose();
 
     if (newAlias != null) {
       await ref
@@ -543,7 +525,11 @@ class _ConnectionBanner extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
           children: [
-            const Icon(Icons.info_outline, size: 18, color: AppColors.warning),
+            const Icon(
+              CupertinoIcons.exclamationmark_circle,
+              size: 18,
+              color: AppColors.warning,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -596,6 +582,62 @@ class _ColorDotsIcon extends StatelessWidget {
         CircleAvatar(radius: 4, backgroundColor: AppColors.dotYellow),
         SizedBox(width: 5),
         CircleAvatar(radius: 4, backgroundColor: AppColors.dotBlue),
+      ],
+    );
+  }
+}
+
+class _RenameDeviceDialog extends StatefulWidget {
+  const _RenameDeviceDialog({
+    required this.deviceName,
+    this.initialAlias,
+  });
+
+  final String deviceName;
+  final String? initialAlias;
+
+  @override
+  State<_RenameDeviceDialog> createState() => _RenameDeviceDialogState();
+}
+
+class _RenameDeviceDialogState extends State<_RenameDeviceDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialAlias ?? '');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Rename device'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        textInputAction: TextInputAction.done,
+        decoration: InputDecoration(
+          labelText: 'Nickname',
+          hintText: widget.deviceName,
+        ),
+        onSubmitted: (value) => Navigator.of(context).pop(value),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: const Text('Save'),
+        ),
       ],
     );
   }
