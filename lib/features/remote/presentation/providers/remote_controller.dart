@@ -181,7 +181,7 @@ final class RemoteController
     final hasPermission = await recorder.hasPermission();
     if (!hasPermission) {
       state = current.copyWith(
-        lastCommandError: const NetworkPermissionDenied(
+        lastCommandError: const MicrophonePermissionDenied(
           diagnosticDetail: 'Microphone permission denied',
         ),
       );

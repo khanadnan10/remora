@@ -4,6 +4,7 @@ import '../features/devices/domain/device_models.dart';
 import '../features/discovery/presentation/screens/find_tvs_screen.dart';
 import '../features/pairing/presentation/screens/pairing_screen.dart';
 import '../features/remote/presentation/screens/remote_screen.dart';
+import '../features/settings/presentation/screens/about_privacy_screen.dart';
 
 /// Declarative GoRouter configuration for Remora.
 GoRouter createAppRouter() {
@@ -27,6 +28,10 @@ GoRouter createAppRouter() {
           final device = state.extra as DeviceDescriptor;
           return RemoteScreen(device: device);
         },
+      ),
+      GoRoute(
+        path: '/about',
+        builder: (context, state) => const AboutPrivacyScreen(),
       ),
     ],
   );

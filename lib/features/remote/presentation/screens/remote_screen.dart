@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/providers.dart';
 import '../../../../app/theme/app_colors.dart';
+import '../../../../core/errors/app_failure.dart';
+import '../../../../core/permissions/app_settings_launcher.dart';
 import '../../../devices/domain/device_models.dart';
 import '../../domain/remote_session_state.dart';
 import '../widgets/app_shortcut_logos.dart';
@@ -34,6 +36,12 @@ class RemoteScreen extends ConsumerWidget {
             ..hideCurrentSnackBar()
             ..showSnackBar(SnackBar(content: Text(message)));
           context.go('/find-tvs');
+        } else if (next is RemoteConnected &&
+            next.lastCommandError is MicrophonePermissionDenied &&
+            (previous is! RemoteConnected ||
+                previous.lastCommandError is! MicrophonePermissionDenied) &&
+            context.mounted) {
+          _showMicrophoneRationaleDialog(context);
         }
       },
     );
@@ -451,6 +459,32 @@ class RemoteScreen extends ConsumerWidget {
     RemoteSessionState state,
   ) {
     return '${target.displayName} • ${_connectionLabel(state)}';
+  }
+
+  Future<void> _showMicrophoneRationaleDialog(BuildContext context) async {
+    final openSettings = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Microphone access needed'),
+        content: const Text(
+          'Remora uses the microphone only when you tap Assistant to stream voice commands directly to your TV over local Wi-Fi.\n\n'
+          'Enable Microphone permission in App Settings to use voice search.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Open Settings'),
+          ),
+        ],
+      ),
+    );
+    if (openSettings == true) {
+      await AppSettingsLauncher.openAppSettings();
+    }
   }
 
   Future<void> _showRenameDialog(

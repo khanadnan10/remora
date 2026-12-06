@@ -132,6 +132,8 @@ class FindTvsScreen extends ConsumerWidget {
                     _openAddIp(context);
                   case _FindTvsMenuAction.troubleshooting:
                     _openTroubleshooting(context);
+                  case _FindTvsMenuAction.about:
+                    context.push('/about');
                 }
               },
               itemBuilder: (_) => const [
@@ -141,7 +143,11 @@ class FindTvsScreen extends ConsumerWidget {
                 ),
                 PopupMenuItem(
                   value: _FindTvsMenuAction.troubleshooting,
-                  child: Text('Troubleshooting & privacy'),
+                  child: Text('Troubleshooting'),
+                ),
+                PopupMenuItem(
+                  value: _FindTvsMenuAction.about,
+                  child: Text('About & Privacy'),
                 ),
               ],
             ),
@@ -180,7 +186,7 @@ class FindTvsScreen extends ConsumerWidget {
   }
 }
 
-enum _FindTvsMenuAction { addIp, troubleshooting }
+enum _FindTvsMenuAction { addIp, troubleshooting, about }
 
 class _StatusHeader extends StatelessWidget {
   const _StatusHeader({required this.state});
@@ -191,19 +197,7 @@ class _StatusHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return switch (state) {
-      DiscoveryScanning() => Column(
-          children: [
-            Text(
-              'Scanning for Android TVs...',
-              textAlign: TextAlign.center,
-              style: textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const LinearProgressIndicator(minHeight: 2),
-          ],
-        ),
+      DiscoveryScanning() => const LinearProgressIndicator(minHeight: 2),
       DiscoveryResults(:final devices) => Text(
           '${devices.length} device${devices.length == 1 ? '' : 's'} found on Wi-Fi',
           textAlign: TextAlign.center,

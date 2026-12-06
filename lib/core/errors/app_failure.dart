@@ -23,6 +23,14 @@ final class NetworkPermissionDenied extends AppFailure {
         );
 }
 
+final class MicrophonePermissionDenied extends AppFailure {
+  const MicrophonePermissionDenied({super.diagnosticDetail})
+      : super(
+          userMessage:
+              'Microphone permission is required for voice search on your TV.',
+        );
+}
+
 final class NoActiveNetwork extends AppFailure {
   const NoActiveNetwork({super.diagnosticDetail})
       : super(

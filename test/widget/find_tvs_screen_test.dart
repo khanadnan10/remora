@@ -40,7 +40,7 @@ void main() {
     );
 
     expect(find.byTooltip('More options'), findsOneWidget);
-    expect(find.text('Scanning for Android TVs...'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
