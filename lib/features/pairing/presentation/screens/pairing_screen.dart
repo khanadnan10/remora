@@ -1,0 +1,178 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../app/providers.dart';
+import '../../../../app/theme/app_colors.dart';
+import '../../../../protocols/remote_protocol.dart';
+import '../../../devices/domain/device_models.dart';
+import '../../domain/pairing_state.dart';
+
+/// Device details and pairing screen with conditional PIN entry.
+class PairingScreen extends ConsumerStatefulWidget {
+  const PairingScreen({
+    super.key,
+    required this.device,
+  });
+
+  final DeviceDescriptor device;
+
+  @override
+  ConsumerState<PairingScreen> createState() => _PairingScreenState();
+}
+
+class _PairingScreenState extends ConsumerState<PairingScreen> {
+  final _pinController = TextEditingController();
+
+  @override
+  void dispose() {
+    _pinController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pairingState = ref.watch(pairingControllerProvider(widget.device));
+    final controller =
+        ref.read(pairingControllerProvider(widget.device).notifier);
+
+    ref.listen<PairingState>(
+      pairingControllerProvider(widget.device),
+      (_, next) {
+        if (next is PairingCompleted && context.mounted) {
+          context.go('/remote', extra: next.device);
+        }
+      },
+    );
+
+    final isBusy = pairingState is PairingInProgress;
+    final needsPin = pairingState is PairingAwaitingInput &&
+        pairingState.requirement == PairingRequirement.pinDisplayedOnTv;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Pair TV'),
+      ),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.tv, size: 32),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.device.name,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              widget.device.host,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: AppColors.textSecondary),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                needsPin
+                    ? 'Enter the pairing code displayed on your TV screen.'
+                    : 'Start pairing to connect Remora to this TV. A confirmation code may appear on your TV.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+              ),
+              if (needsPin) ...[
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _pinController,
+                  enabled: !isBusy,
+                  keyboardType: TextInputType.text,
+                  textInputAction: TextInputAction.done,
+                  decoration: const InputDecoration(
+                    labelText: 'Pairing code',
+                    hintText: 'Enter code shown on TV',
+                  ),
+                  onSubmitted: (_) =>
+                      controller.startPairing(pin: _pinController.text.trim()),
+                ),
+              ],
+              if (pairingState is PairingFailed) ...[
+                const SizedBox(height: 16),
+                Text(
+                  pairingState.failure.userMessage,
+                  style: const TextStyle(color: AppColors.error),
+                ),
+              ],
+              if (pairingState is PairingCancelled) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Pairing cancelled.',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              ],
+              const Spacer(),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () {
+                        if (isBusy) {
+                          controller.cancel();
+                        } else {
+                          context.pop();
+                        }
+                      },
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: isBusy
+                          ? null
+                          : () => controller.startPairing(
+                                pin: needsPin
+                                    ? _pinController.text.trim()
+                                    : null,
+                              ),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      child: isBusy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Text(needsPin ? 'Submit code' : 'Pair'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
