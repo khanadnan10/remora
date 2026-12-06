@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:record/record.dart';
 
@@ -24,6 +25,7 @@ final class RemoteController
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   AudioRecorder? _recorder;
   late ConnectionNotificationService _notificationService;
+  _AppLifecycleObserver? _lifecycleObserver;
   bool _disposed = false;
   bool _isReconnecting = false;
 
@@ -31,8 +33,10 @@ final class RemoteController
   RemoteSessionState build(DeviceDescriptor arg) {
     _disposed = false;
     _notificationService = ref.read(connectionNotificationServiceProvider);
+    _attachLifecycleObserver();
     ref.onDispose(() {
       _disposed = true;
+      _detachLifecycleObserver();
       unawaited(_connectivitySub?.cancel());
       _connectivitySub = null;
       _dismissNotification();
@@ -41,6 +45,32 @@ final class RemoteController
     _listenConnectivity();
     unawaited(connect());
     return RemoteConnecting(arg);
+  }
+
+  void _attachLifecycleObserver() {
+    try {
+      final observer = _AppLifecycleObserver(_onAppResumed);
+      WidgetsBinding.instance.addObserver(observer);
+      _lifecycleObserver = observer;
+    } catch (_) {
+      // Ignore if WidgetsBinding is unavailable in plain unit tests.
+    }
+  }
+
+  void _detachLifecycleObserver() {
+    final observer = _lifecycleObserver;
+    _lifecycleObserver = null;
+    if (observer == null) return;
+    try {
+      WidgetsBinding.instance.removeObserver(observer);
+    } catch (_) {}
+  }
+
+  void _onAppResumed() {
+    if (_disposed || _isReconnecting) return;
+    if (state is! RemoteConnected) {
+      unawaited(connect(emitDisconnectedOnError: false));
+    }
   }
 
   void _listenConnectivity() {
@@ -313,6 +343,19 @@ final class RemoteController
     _session = null;
     if (session != null) {
       await session.disconnect();
+    }
+  }
+}
+
+final class _AppLifecycleObserver with WidgetsBindingObserver {
+  _AppLifecycleObserver(this._onResumed);
+
+  final VoidCallback _onResumed;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _onResumed();
     }
   }
 }

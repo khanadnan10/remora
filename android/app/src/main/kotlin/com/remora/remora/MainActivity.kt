@@ -1,15 +1,10 @@
 package com.remora.remora
 
 import android.Manifest
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -19,8 +14,6 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val SETTINGS_CHANNEL = "com.remora/settings"
         private const val NOTIFICATION_CHANNEL = "com.remora/connection_notification"
-        private const val ANDROID_CHANNEL_ID = "remora_remote_connection"
-        private const val NOTIFICATION_ID = 4101
         private const val REQUEST_POST_NOTIFICATIONS = 4102
     }
 
@@ -84,11 +77,8 @@ class MainActivity : FlutterActivity() {
         if (requestCode == REQUEST_POST_NOTIFICATIONS) {
             val deviceName = pendingDeviceName
             pendingDeviceName = null
-            if (deviceName != null &&
-                grantResults.isNotEmpty() &&
-                grantResults[0] == PackageManager.PERMISSION_GRANTED
-            ) {
-                postConnectedNotification(deviceName)
+            if (deviceName != null) {
+                startConnectionService(deviceName)
             }
         }
     }
@@ -112,95 +102,23 @@ class MainActivity : FlutterActivity() {
                 return
             }
         }
-        postConnectedNotification(deviceName)
+        startConnectionService(deviceName)
     }
 
-    private fun postConnectedNotification(deviceName: String) {
-        val manager =
-            getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
+    private fun startConnectionService(deviceName: String) {
+        val intent = Intent(this, RemoteConnectionService::class.java).apply {
+            action = RemoteConnectionService.ACTION_START
+            putExtra(RemoteConnectionService.EXTRA_DEVICE_NAME, deviceName)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                ANDROID_CHANNEL_ID,
-                "Connected TV",
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = "Quick volume and disconnect controls while connected"
-                setShowBadge(false)
-            }
-            manager.createNotificationChannel(channel)
-        }
-
-        val launchIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val contentIntent = PendingIntent.getActivity(
-            this,
-            100,
-            launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, ANDROID_CHANNEL_ID)
+            startForegroundService(intent)
         } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
+            startService(intent)
         }
-
-        builder
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Connected to $deviceName")
-            .setContentText("Remote controls active")
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .setContentIntent(contentIntent)
-            .addAction(
-                buildAction(
-                    RemoteNotificationReceiver.ACTION_VOLUME_DOWN,
-                    101,
-                    "Vol -",
-                ),
-            )
-            .addAction(
-                buildAction(
-                    RemoteNotificationReceiver.ACTION_VOLUME_UP,
-                    102,
-                    "Vol +",
-                ),
-            )
-            .addAction(
-                buildAction(
-                    RemoteNotificationReceiver.ACTION_DISCONNECT,
-                    103,
-                    "Disconnect",
-                ),
-            )
-
-        manager.notify(NOTIFICATION_ID, builder.build())
-    }
-
-    private fun buildAction(
-        actionName: String,
-        requestCode: Int,
-        label: String,
-    ): Notification.Action {
-        val intent = Intent(this, RemoteNotificationReceiver::class.java).apply {
-            action = actionName
-        }
-        val pendingIntent = PendingIntent.getBroadcast(
-            this,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        return Notification.Action.Builder(null, label, pendingIntent).build()
     }
 
     private fun dismissConnectedNotification() {
         pendingDeviceName = null
-        val manager =
-            getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.cancel(NOTIFICATION_ID)
+        stopService(Intent(this, RemoteConnectionService::class.java))
     }
 }
