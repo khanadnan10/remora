@@ -12,6 +12,7 @@ import '../features/pairing/domain/pairing_state.dart';
 import '../features/pairing/presentation/providers/pairing_controller.dart';
 import '../features/remote/domain/remote_session_state.dart';
 import '../features/remote/presentation/providers/remote_controller.dart';
+import '../features/remote/presentation/services/connection_notification_service.dart';
 import '../protocols/adapters/android_tv_remote_v2/android_tv_remote_v2_protocol.dart';
 import '../protocols/protocol_registry.dart';
 
@@ -77,4 +78,9 @@ final pairingControllerProvider = AutoDisposeNotifierProviderFamily<
 final remoteSessionProvider = AutoDisposeNotifierProviderFamily<
     RemoteController, RemoteSessionState, DeviceDescriptor>(
   RemoteController.new,
+);
+
+final connectionNotificationServiceProvider =
+    Provider<ConnectionNotificationService>(
+  (ref) => MethodChannelConnectionNotificationService(),
 );

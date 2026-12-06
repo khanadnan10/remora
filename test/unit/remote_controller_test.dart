@@ -8,6 +8,7 @@ import 'package:remora/core/errors/app_failure.dart';
 import 'package:remora/core/storage/secure_credential_store.dart';
 import 'package:remora/features/devices/domain/device_models.dart';
 import 'package:remora/features/remote/domain/remote_session_state.dart';
+import 'package:remora/features/remote/presentation/services/connection_notification_service.dart';
 import 'package:remora/protocols/protocol_registry.dart';
 import 'package:remora/protocols/remote_protocol.dart';
 
@@ -26,14 +27,19 @@ final class _FakeCredentialStore implements SecureCredentialStore {
 }
 
 final class _FakeSession implements RemoteSession {
+  _FakeSession({
+    this.supportedKeys = const {RemoteKey.ok, RemoteKey.back},
+  });
+
+  final Set<RemoteKey> supportedKeys;
   final sentKeys = <RemoteKey>[];
   final launchedApps = <String>[];
   final controller = StreamController<DeviceConnectionState>.broadcast();
 
   @override
-  DeviceCapabilities get capabilities => const DeviceCapabilities(
-        supportedKeys: {RemoteKey.ok, RemoteKey.back},
-        supportedApps: {RemoteAppIds.youtube},
+  DeviceCapabilities get capabilities => DeviceCapabilities(
+        supportedKeys: supportedKeys,
+        supportedApps: const {RemoteAppIds.youtube},
       );
 
   @override
@@ -90,6 +96,8 @@ final class _FakeProtocol implements RemoteProtocol {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   const device = DeviceDescriptor(
     id: 'fake:1',
     name: 'Test TV',
@@ -137,7 +145,9 @@ void main() {
   test('RemoteController reconnects without premature RemoteDisconnected',
       () async {
     var connectAttempts = 0;
-    final session = _FakeSession();
+    final session = _FakeSession(
+      supportedKeys: const {RemoteKey.volumeDown, RemoteKey.volumeUp},
+    );
 
     final container = ProviderContainer(
       overrides: [
@@ -181,6 +191,74 @@ void main() {
     expect(states.whereType<RemoteDisconnected>(), isEmpty);
     expect(states.whereType<RemoteReconnecting>(), isNotEmpty);
   });
+
+  test(
+      'RemoteController shows connected notification and handles quick actions',
+      () async {
+    final session = _FakeSession(
+      supportedKeys: const {RemoteKey.volumeDown, RemoteKey.volumeUp},
+    );
+    final notificationService = _FakeNotificationService();
+    final container = ProviderContainer(
+      overrides: [
+        wifiCheckProvider.overrideWithValue(() async => true),
+        connectivityStreamProvider.overrideWithValue(const Stream.empty()),
+        secureCredentialStoreProvider.overrideWithValue(_FakeCredentialStore()),
+        protocolRegistryProvider.overrideWithValue(
+          ProtocolRegistry([_FakeProtocol(session)]),
+        ),
+        connectionNotificationServiceProvider
+            .overrideWithValue(notificationService),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final notifier = container.read(remoteSessionProvider(device).notifier);
+    await notifier.connect();
+
+    expect(notificationService.shownDeviceNames, contains('Test TV'));
+
+    await notificationService.trigger(RemoteNotificationAction.volumeDown);
+    await notificationService.trigger(RemoteNotificationAction.volumeUp);
+    expect(
+      session.sentKeys,
+      [RemoteKey.volumeDown, RemoteKey.volumeUp],
+    );
+
+    await notificationService.trigger(RemoteNotificationAction.disconnect);
+    expect(
+      container.read(remoteSessionProvider(device)),
+      isA<RemoteDisconnected>(),
+    );
+    expect(notificationService.dismissCount, greaterThanOrEqualTo(1));
+  });
+}
+
+final class _FakeNotificationService implements ConnectionNotificationService {
+  final List<String> shownDeviceNames = [];
+  int dismissCount = 0;
+  Future<void> Function(RemoteNotificationAction action)? _handler;
+
+  @override
+  Future<void> dismiss() async {
+    dismissCount += 1;
+  }
+
+  @override
+  void setActionHandler(
+    Future<void> Function(RemoteNotificationAction action)? handler,
+  ) {
+    _handler = handler;
+  }
+
+  @override
+  Future<void> showConnected({required String deviceName}) async {
+    shownDeviceNames.add(deviceName);
+  }
+
+  Future<void> trigger(RemoteNotificationAction action) async {
+    await _handler?.call(action);
+  }
 }
 
 final class _FlakyProtocol implements RemoteProtocol {

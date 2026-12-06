@@ -10,6 +10,7 @@ import '../../../../core/logging/app_logger.dart';
 import '../../../../protocols/remote_protocol.dart';
 import '../../../devices/domain/device_models.dart';
 import '../../domain/remote_session_state.dart';
+import '../services/connection_notification_service.dart';
 
 /// Manages the lifecycle and command dispatch of a [RemoteSession].
 final class RemoteController
@@ -22,16 +23,19 @@ final class RemoteController
   StreamSubscription<DeviceConnectionState>? _stateSub;
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   AudioRecorder? _recorder;
+  late ConnectionNotificationService _notificationService;
   bool _disposed = false;
   bool _isReconnecting = false;
 
   @override
   RemoteSessionState build(DeviceDescriptor arg) {
     _disposed = false;
+    _notificationService = ref.read(connectionNotificationServiceProvider);
     ref.onDispose(() {
       _disposed = true;
       unawaited(_connectivitySub?.cancel());
       _connectivitySub = null;
+      _dismissNotification();
       unawaited(_disposeSession());
     });
     _listenConnectivity();
@@ -101,6 +105,7 @@ final class RemoteController
         device: arg,
         capabilities: session.capabilities,
       );
+      _showConnectedNotification();
     } on AppFailure catch (failure) {
       if (emitDisconnectedOnError && !_disposed) {
         state = RemoteDisconnected(device: arg, failure: failure);
@@ -257,6 +262,7 @@ final class RemoteController
         if (state is RemoteConnected) return;
       }
       if (!_disposed) {
+        _dismissNotification();
         state = RemoteDisconnected(
           device: arg,
           failure: const TransportDisconnected(),
@@ -267,11 +273,34 @@ final class RemoteController
     }
   }
 
-  Future<void> disconnect() async {
+  Future<void> disconnect({bool emitDisconnected = false}) async {
     _disposed = true;
     await _connectivitySub?.cancel();
     _connectivitySub = null;
+    _dismissNotification();
     await _disposeSession();
+    if (emitDisconnected) {
+      state = RemoteDisconnected(device: arg);
+    }
+  }
+
+  void _showConnectedNotification() {
+    _notificationService.setActionHandler((action) async {
+      switch (action) {
+        case RemoteNotificationAction.volumeDown:
+          await sendKey(RemoteKey.volumeDown);
+        case RemoteNotificationAction.volumeUp:
+          await sendKey(RemoteKey.volumeUp);
+        case RemoteNotificationAction.disconnect:
+          await disconnect(emitDisconnected: true);
+      }
+    });
+    unawaited(_notificationService.showConnected(deviceName: arg.displayName));
+  }
+
+  void _dismissNotification() {
+    _notificationService.setActionHandler(null);
+    unawaited(_notificationService.dismiss());
   }
 
   Future<void> _disposeSession() async {
