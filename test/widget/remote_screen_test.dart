@@ -68,8 +68,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('Remote'), findsOneWidget);
-    expect(find.text('XStream_Smart_Box_001 • Connected'), findsOneWidget);
+    expect(find.text('Connected'), findsOneWidget);
     expect(find.text('OK'), findsOneWidget);
     expect(find.text('NETFLIX'), findsOneWidget);
 
@@ -174,7 +173,7 @@ void main() {
     await tester.tap(find.text('Complete Pair'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Remote'), findsOneWidget);
+    expect(find.text('Connected'), findsOneWidget);
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();

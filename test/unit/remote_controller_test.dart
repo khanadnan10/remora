@@ -104,6 +104,8 @@ void main() {
     final session = _FakeSession();
     final container = ProviderContainer(
       overrides: [
+        wifiCheckProvider.overrideWithValue(() async => true),
+        connectivityStreamProvider.overrideWithValue(const Stream.empty()),
         secureCredentialStoreProvider.overrideWithValue(_FakeCredentialStore()),
         protocolRegistryProvider.overrideWithValue(
           ProtocolRegistry([_FakeProtocol(session)]),
@@ -131,4 +133,83 @@ void main() {
     await notifier.launchApp(RemoteAppIds.youtube);
     expect(session.launchedApps, [RemoteAppIds.youtube]);
   });
+
+  test('RemoteController reconnects without premature RemoteDisconnected',
+      () async {
+    var connectAttempts = 0;
+    final session = _FakeSession();
+
+    final container = ProviderContainer(
+      overrides: [
+        wifiCheckProvider.overrideWithValue(() async => true),
+        connectivityStreamProvider.overrideWithValue(const Stream.empty()),
+        secureCredentialStoreProvider.overrideWithValue(_FakeCredentialStore()),
+        protocolRegistryProvider.overrideWithValue(
+          ProtocolRegistry([
+            _FlakyProtocol(
+              onConnect: () {
+                connectAttempts++;
+                if (connectAttempts == 2) {
+                  throw const TransportDisconnected();
+                }
+                return session;
+              },
+            ),
+          ]),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final states = <RemoteSessionState>[];
+    container.listen(
+      remoteSessionProvider(device),
+      (_, next) => states.add(next),
+      fireImmediately: true,
+    );
+
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(
+        container.read(remoteSessionProvider(device)), isA<RemoteConnected>());
+
+    // Simulate socket drop (attempt 2 fails, attempt 3 succeeds).
+    session.controller.add(DeviceConnectionState.disconnected);
+    await Future<void>.delayed(const Duration(seconds: 3));
+
+    expect(
+        container.read(remoteSessionProvider(device)), isA<RemoteConnected>());
+    expect(states.whereType<RemoteDisconnected>(), isEmpty);
+    expect(states.whereType<RemoteReconnecting>(), isNotEmpty);
+  });
+}
+
+final class _FlakyProtocol implements RemoteProtocol {
+  _FlakyProtocol({required this.onConnect});
+
+  final RemoteSession Function() onConnect;
+
+  @override
+  String get id => 'fake_protocol';
+
+  @override
+  String get displayName => 'Flaky';
+
+  @override
+  bool supportsEndpoint(DiscoveredEndpoint endpoint) => true;
+
+  @override
+  Future<DeviceDescriptor> identify(DiscoveredEndpoint endpoint) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<PairingResult> pair(
+          DeviceDescriptor device, PairingInput input) async =>
+      throw UnimplementedError();
+
+  @override
+  Future<RemoteSession> connect(
+    DeviceDescriptor device, {
+    String? secretCredential,
+  }) async =>
+      onConnect();
 }

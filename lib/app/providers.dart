@@ -60,6 +60,10 @@ final wifiCheckProvider = Provider<Future<bool> Function()>(
   },
 );
 
+final connectivityStreamProvider = Provider<Stream<List<ConnectivityResult>>>(
+  (ref) => Connectivity().onConnectivityChanged,
+);
+
 final discoveryControllerProvider =
     AutoDisposeNotifierProvider<DiscoveryController, DiscoveryState>(
   DiscoveryController.new,

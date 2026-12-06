@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:record/record.dart';
 
@@ -13,24 +14,64 @@ import '../../domain/remote_session_state.dart';
 /// Manages the lifecycle and command dispatch of a [RemoteSession].
 final class RemoteController
     extends AutoDisposeFamilyNotifier<RemoteSessionState, DeviceDescriptor> {
-  RemoteController({this.maxReconnectAttempts = 3});
+  RemoteController({this.maxReconnectAttempts = 5});
 
   final int maxReconnectAttempts;
 
   RemoteSession? _session;
   StreamSubscription<DeviceConnectionState>? _stateSub;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
   AudioRecorder? _recorder;
+  bool _disposed = false;
+  bool _isReconnecting = false;
 
   @override
   RemoteSessionState build(DeviceDescriptor arg) {
-    ref.onDispose(_disposeSession);
+    _disposed = false;
+    ref.onDispose(() {
+      _disposed = true;
+      unawaited(_connectivitySub?.cancel());
+      _connectivitySub = null;
+      unawaited(_disposeSession());
+    });
+    _listenConnectivity();
     unawaited(connect());
     return RemoteConnecting(arg);
   }
 
-  Future<void> connect() async {
+  void _listenConnectivity() {
+    try {
+      _connectivitySub = ref.read(connectivityStreamProvider).listen(
+        (results) {
+          if (_disposed) return;
+          final hasWifi = results.contains(ConnectivityResult.wifi) ||
+              results.contains(ConnectivityResult.ethernet);
+          if (!hasWifi) {
+            if (state is RemoteConnected || state is RemoteConnecting) {
+              unawaited(_disposeSession());
+              state = RemoteReconnecting(
+                device: arg,
+                attempt: 1,
+                maxAttempts: maxReconnectAttempts,
+              );
+            }
+          } else if (state is RemoteReconnecting && !_isReconnecting) {
+            unawaited(_attemptBoundedReconnect());
+          }
+        },
+        onError: (_) {},
+      );
+    } catch (_) {
+      // Ignore if connectivity stream is unavailable in tests.
+    }
+  }
+
+  Future<void> connect({bool emitDisconnectedOnError = true}) async {
     await _disposeSession();
-    state = RemoteConnecting(arg);
+    if (_disposed) return;
+    if (emitDisconnectedOnError) {
+      state = RemoteConnecting(arg);
+    }
 
     final registry = ref.read(protocolRegistryProvider);
     final credentialStore = ref.read(secureCredentialStoreProvider);
@@ -38,16 +79,22 @@ final class RemoteController
     final protocolId = arg.protocolId;
     final protocol = protocolId == null ? null : registry.byId(protocolId);
     if (!arg.isProtocolSupported || protocol == null) {
-      state = RemoteDisconnected(
-        device: arg,
-        failure: const UnsupportedProtocol(),
-      );
+      if (emitDisconnectedOnError) {
+        state = RemoteDisconnected(
+          device: arg,
+          failure: const UnsupportedProtocol(),
+        );
+      }
       return;
     }
 
     try {
       final secret = await credentialStore.readSecret(arg.id);
       final session = await protocol.connect(arg, secretCredential: secret);
+      if (_disposed) {
+        await session.disconnect();
+        return;
+      }
       _session = session;
       _stateSub = session.connectionState.listen(_onConnectionStateChanged);
       state = RemoteConnected(
@@ -55,13 +102,17 @@ final class RemoteController
         capabilities: session.capabilities,
       );
     } on AppFailure catch (failure) {
-      state = RemoteDisconnected(device: arg, failure: failure);
+      if (emitDisconnectedOnError && !_disposed) {
+        state = RemoteDisconnected(device: arg, failure: failure);
+      }
     } catch (error) {
       AppLogger.error('Remote', 'Connect failed id=${arg.id}', error);
-      state = RemoteDisconnected(
-        device: arg,
-        failure: const TransportDisconnected(),
-      );
+      if (emitDisconnectedOnError && !_disposed) {
+        state = RemoteDisconnected(
+          device: arg,
+          failure: const TransportDisconnected(),
+        );
+      }
     }
   }
 
@@ -175,6 +226,7 @@ final class RemoteController
   }
 
   void _onConnectionStateChanged(DeviceConnectionState next) {
+    if (_disposed) return;
     if (next == DeviceConnectionState.disconnected ||
         next == DeviceConnectionState.error) {
       unawaited(_attemptBoundedReconnect());
@@ -182,20 +234,37 @@ final class RemoteController
   }
 
   Future<void> _attemptBoundedReconnect() async {
-    for (var attempt = 1; attempt <= maxReconnectAttempts; attempt++) {
-      state = RemoteReconnecting(
-        device: arg,
-        attempt: attempt,
-        maxAttempts: maxReconnectAttempts,
-      );
-      await Future<void>.delayed(Duration(milliseconds: 500 * attempt));
-      await connect();
-      if (state is RemoteConnected) return;
+    if (_isReconnecting || _disposed) return;
+    _isReconnecting = true;
+    try {
+      for (var attempt = 1; attempt <= maxReconnectAttempts; attempt++) {
+        if (_disposed) return;
+        state = RemoteReconnecting(
+          device: arg,
+          attempt: attempt,
+          maxAttempts: maxReconnectAttempts,
+        );
+        await Future<void>.delayed(Duration(milliseconds: 800 * attempt));
+        if (_disposed) return;
+
+        bool hasWifi = true;
+        try {
+          hasWifi = await ref.read(wifiCheckProvider)();
+        } catch (_) {}
+        if (!hasWifi) continue;
+
+        await connect(emitDisconnectedOnError: false);
+        if (state is RemoteConnected) return;
+      }
+      if (!_disposed) {
+        state = RemoteDisconnected(
+          device: arg,
+          failure: const TransportDisconnected(),
+        );
+      }
+    } finally {
+      _isReconnecting = false;
     }
-    state = RemoteDisconnected(
-      device: arg,
-      failure: const TransportDisconnected(),
-    );
   }
 
   Future<void> _disposeSession() async {

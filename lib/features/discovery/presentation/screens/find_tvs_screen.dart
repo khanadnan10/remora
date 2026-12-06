@@ -115,39 +115,37 @@ class FindTvsScreen extends ConsumerWidget {
         }
       },
       child: Scaffold(
-        appBar: AppBar(
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Material(
-                color: AppColors.surfaceContainer,
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: PopupMenuButton<_FindTvsMenuAction>(
-                  tooltip: 'More options',
-                  icon: const Icon(CupertinoIcons.ellipsis),
-                  onSelected: (action) {
-                    switch (action) {
-                      case _FindTvsMenuAction.addIp:
-                        _openAddIp(context);
-                      case _FindTvsMenuAction.troubleshooting:
-                        _openTroubleshooting(context);
-                    }
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: _FindTvsMenuAction.addIp,
-                      child: Text('Add TV by IP'),
-                    ),
-                    PopupMenuItem(
-                      value: _FindTvsMenuAction.troubleshooting,
-                      child: Text('Troubleshooting & privacy'),
-                    ),
-                  ],
+        floatingActionButton: Material(
+          color: AppColors.surfaceContainer,
+          shape: const CircleBorder(),
+          elevation: 2,
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox(
+            width: 56,
+            height: 56,
+            child: PopupMenuButton<_FindTvsMenuAction>(
+              tooltip: 'More options',
+              icon: const Icon(CupertinoIcons.ellipsis),
+              onSelected: (action) {
+                switch (action) {
+                  case _FindTvsMenuAction.addIp:
+                    _openAddIp(context);
+                  case _FindTvsMenuAction.troubleshooting:
+                    _openTroubleshooting(context);
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: _FindTvsMenuAction.addIp,
+                  child: Text('Add TV by IP'),
                 ),
-              ),
+                PopupMenuItem(
+                  value: _FindTvsMenuAction.troubleshooting,
+                  child: Text('Troubleshooting & privacy'),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
         body: SafeArea(
           child: Padding(

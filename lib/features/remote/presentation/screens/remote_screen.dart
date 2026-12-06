@@ -76,15 +76,24 @@ class RemoteScreen extends ConsumerWidget {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Remote'),
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color:
+                      isConnected ? AppColors.success : AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 8),
               Text(
-                _statusSubtitle(effectiveDevice, sessionState),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                _connectionLabel(sessionState),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       color: isConnected
-                          ? AppColors.success
+                          ? AppColors.textPrimary
                           : AppColors.textSecondary,
                     ),
               ),
@@ -428,16 +437,20 @@ class RemoteScreen extends ConsumerWidget {
     );
   }
 
+  String _connectionLabel(RemoteSessionState state) {
+    return switch (state) {
+      RemoteConnecting() => 'Connecting...',
+      RemoteConnected() => 'Connected',
+      RemoteReconnecting() => 'Reconnecting...',
+      RemoteDisconnected() => 'Disconnected',
+    };
+  }
+
   String _statusSubtitle(
     DeviceDescriptor target,
     RemoteSessionState state,
   ) {
-    return switch (state) {
-      RemoteConnecting() => '${target.displayName} • Connecting...',
-      RemoteConnected() => '${target.displayName} • Connected',
-      RemoteReconnecting() => '${target.displayName} • Reconnecting...',
-      RemoteDisconnected() => '${target.displayName} • Disconnected',
-    };
+    return '${target.displayName} • ${_connectionLabel(state)}';
   }
 
   Future<void> _showRenameDialog(
