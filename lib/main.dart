@@ -9,8 +9,11 @@ import 'app/app.dart';
 import 'app/theme/app_colors.dart';
 import 'core/logging/app_logger.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+  ]);
 
   FlutterError.onError = (FlutterErrorDetails details) {
     AppLogger.error(
