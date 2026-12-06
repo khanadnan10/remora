@@ -6,6 +6,7 @@ import '../../../../app/providers.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../devices/domain/device_models.dart';
 import '../../domain/remote_session_state.dart';
+import '../widgets/app_shortcut_logos.dart';
 import '../widgets/dpad_cluster.dart';
 import '../widgets/remote_buttons.dart';
 
@@ -295,15 +296,7 @@ class RemoteScreen extends ConsumerWidget {
                                   enabled: appEnabled(RemoteAppIds.netflix),
                                   onPressed: () => controller
                                       .launchApp(RemoteAppIds.netflix),
-                                  child: const Text(
-                                    'NETFLIX',
-                                    style: TextStyle(
-                                      color: AppColors.error,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 12,
-                                      letterSpacing: 0.5,
-                                    ),
-                                  ),
+                                  child: const NetflixLogo(),
                                 ),
                                 RemotePillButton(
                                   label: 'YouTube',
@@ -311,11 +304,7 @@ class RemoteScreen extends ConsumerWidget {
                                   enabled: appEnabled(RemoteAppIds.youtube),
                                   onPressed: () => controller
                                       .launchApp(RemoteAppIds.youtube),
-                                  child: const Icon(
-                                    Icons.play_arrow,
-                                    color: AppColors.error,
-                                    size: 26,
-                                  ),
+                                  child: const YouTubeLogo(),
                                 ),
                                 RemotePillButton(
                                   label: 'Prime Video',
@@ -323,15 +312,7 @@ class RemoteScreen extends ConsumerWidget {
                                   enabled: appEnabled(RemoteAppIds.primeVideo),
                                   onPressed: () => controller
                                       .launchApp(RemoteAppIds.primeVideo),
-                                  child: const Text(
-                                    'prime\nvideo',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      height: 1.05,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                                  child: const PrimeVideoLogo(),
                                 ),
                               ],
                             ),
