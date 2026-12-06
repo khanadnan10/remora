@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:record/record.dart';
 
 import '../../../../app/providers.dart';
@@ -127,8 +126,9 @@ final class RemoteController
       return;
     }
 
-    final status = await Permission.microphone.request();
-    if (!status.isGranted) {
+    final recorder = _recorder ??= AudioRecorder();
+    final hasPermission = await recorder.hasPermission();
+    if (!hasPermission) {
       state = current.copyWith(
         lastCommandError: const NetworkPermissionDenied(
           diagnosticDetail: 'Microphone permission denied',
@@ -138,7 +138,6 @@ final class RemoteController
     }
 
     try {
-      final recorder = _recorder ??= AudioRecorder();
       final stream = await recorder.startStream(
         const RecordConfig(
           encoder: AudioEncoder.pcm16bits,
