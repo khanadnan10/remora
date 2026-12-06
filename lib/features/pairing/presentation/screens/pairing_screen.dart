@@ -105,20 +105,34 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                   controller: _pinController,
                   enabled: !isBusy,
                   autofocus: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
                   textCapitalization: TextCapitalization.characters,
-                  keyboardType: TextInputType.text,
+                  keyboardType: TextInputType.visiblePassword,
                   textInputAction: TextInputAction.done,
-                  decoration: const InputDecoration(
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        letterSpacing: 8,
+                        fontWeight: FontWeight.w600,
+                      ),
+                  decoration: InputDecoration(
                     labelText: 'Pairing code',
                     hintText: 'e.g. A1B2C3',
+                    hintStyle: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          letterSpacing: 2,
+                          color: AppColors.textSecondary,
+                        ),
                     helperText: 'Enter the 6-character code shown on your TV',
                   ),
-                  onSubmitted: (_) =>
-                      controller.startPairing(pin: _pinController.text.trim()),
+                  onSubmitted: (_) {
+                    final pin = _pinController.text.trim();
+                    if (pin.length > 3) {
+                      controller.startPairing(pin: pin);
+                    }
+                  },
                 ),
               ],
               if (pairingState is PairingFailed) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: 20),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(14),
@@ -166,6 +180,7 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                 ),
               ],
               const Spacer(),
+              const SizedBox(height: 20),
               Row(
                 children: [
                   Expanded(
@@ -185,35 +200,44 @@ class _PairingScreenState extends ConsumerState<PairingScreen> {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: FilledButton(
-                      onPressed: isBusy
-                          ? null
-                          : () {
-                              if (pairingState is PairingFailed) {
-                                _pinController.clear();
-                                controller.startPairing();
-                              } else {
-                                controller.startPairing(
-                                  pin: needsPin
-                                      ? _pinController.text.trim()
-                                      : null,
-                                );
-                              }
-                            },
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(54),
-                      ),
-                      child: isBusy
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(
-                              pairingState is PairingFailed
-                                  ? 'Try again'
-                                  : (needsPin ? 'Submit code' : 'Pair'),
-                            ),
+                    child: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _pinController,
+                      builder: (context, value, _) {
+                        final canSubmitPin =
+                            !needsPin || value.text.trim().length > 3;
+                        return FilledButton(
+                          onPressed: isBusy ||
+                                  (pairingState is! PairingFailed &&
+                                      !canSubmitPin)
+                              ? null
+                              : () {
+                                  if (pairingState is PairingFailed) {
+                                    _pinController.clear();
+                                    controller.startPairing();
+                                  } else {
+                                    controller.startPairing(
+                                      pin: needsPin ? value.text.trim() : null,
+                                    );
+                                  }
+                                },
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(54),
+                          ),
+                          child: isBusy
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(
+                                  pairingState is PairingFailed
+                                      ? 'Try again'
+                                      : (needsPin ? 'Submit code' : 'Pair'),
+                                ),
+                        );
+                      },
                     ),
                   ),
                 ],

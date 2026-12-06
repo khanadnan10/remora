@@ -84,7 +84,20 @@ void main() {
     expect(find.text('Pairing code'), findsOneWidget);
     expect(find.text('Submit code'), findsOneWidget);
 
+    await tester.enterText(find.byType(TextField), '123');
+    await tester.pump();
+    final submitButtonShort = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Submit code'),
+    );
+    expect(submitButtonShort.onPressed, isNull);
+
     await tester.enterText(find.byType(TextField), '9999');
+    await tester.pump();
+    final submitButtonValid = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Submit code'),
+    );
+    expect(submitButtonValid.onPressed, isNotNull);
+
     await tester.tap(find.text('Submit code'));
     await tester.pumpAndSettle();
 

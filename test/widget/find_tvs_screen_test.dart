@@ -425,6 +425,15 @@ void main() {
 
     expect(find.text('Paired TVs'), findsOneWidget);
     expect(find.text('XStream_Smart_Box_001'), findsOneWidget);
+
+    expect(find.text('1 device found on Wi-Fi'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    final crossFade = tester.widget<AnimatedCrossFade>(
+      find.byType(AnimatedCrossFade),
+    );
+    expect(crossFade.crossFadeState, CrossFadeState.showSecond);
   });
 }
 

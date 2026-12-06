@@ -37,6 +37,10 @@ class _FindTvsScreenState extends ConsumerState<FindTvsScreen> {
   void initState() {
     super.initState();
     _pageController = PageController(initialPage: _selectedIndex);
+    final initialState = ref.read(discoveryControllerProvider);
+    if (initialState is DiscoveryResults || initialState is DiscoveryError) {
+      _scheduleStatusHide();
+    }
   }
 
   @override
@@ -529,18 +533,21 @@ class _StatusHeader extends StatelessWidget {
     }
 
     final visible = !isAutoHideable || showStatusMessage;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeInOut,
-        child: AnimatedOpacity(
-          opacity: visible ? 1.0 : 0.0,
-          duration: const Duration(milliseconds: 280),
-          child:
-              visible ? messageWidget : const SizedBox(width: double.infinity),
+    return AnimatedCrossFade(
+      duration: const Duration(milliseconds: 280),
+      sizeCurve: Curves.easeInOut,
+      firstCurve: Curves.easeOut,
+      secondCurve: Curves.easeIn,
+      crossFadeState:
+          visible ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+      firstChild: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: SizedBox(
+          width: double.infinity,
+          child: Center(child: messageWidget),
         ),
       ),
+      secondChild: const SizedBox(width: double.infinity),
     );
   }
 }
