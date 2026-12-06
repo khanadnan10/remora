@@ -50,7 +50,13 @@ void main() {
     final loaded = await store.loadAll();
     expect(loaded.length, 1);
     expect(loaded.first.id, 'tv-1');
+    expect(loaded.first.displayName, 'XStream_Smart_Box_001');
     expect(loaded.first.capabilities.supportsKey(RemoteKey.ok), isTrue);
+
+    await store.updateAlias(deviceId: 'tv-1', alias: 'Living Room TV');
+    final renamed = await store.loadAll();
+    expect(renamed.first.alias, 'Living Room TV');
+    expect(renamed.first.displayName, 'Living Room TV');
 
     await store.forget('tv-1');
     expect(await store.loadAll(), isEmpty);

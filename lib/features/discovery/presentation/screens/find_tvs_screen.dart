@@ -34,6 +34,77 @@ class FindTvsScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _openRenameSheet(
+    BuildContext context,
+    WidgetRef ref,
+    DeviceDescriptor device,
+  ) async {
+    final textController = TextEditingController(text: device.alias ?? '');
+    final newAlias = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      builder: (context) {
+        final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Set device nickname',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                device.name,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: textController,
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: 'Nickname',
+                  hintText: device.name,
+                ),
+                onSubmitted: (value) => Navigator.of(context).pop(value),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 12),
+                  FilledButton(
+                    onPressed: () =>
+                        Navigator.of(context).pop(textController.text),
+                    child: const Text('Save'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    textController.dispose();
+
+    if (newAlias != null) {
+      await ref
+          .read(savedDevicesStoreProvider)
+          .updateAlias(deviceId: device.id, alias: newAlias);
+      ref.invalidate(savedDevicesProvider);
+    }
+  }
+
   void _onDeviceSelected(BuildContext context, DeviceDescriptor device) {
     if (!device.isProtocolSupported) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -93,16 +164,26 @@ class FindTvsScreen extends ConsumerWidget {
           leading: const Icon(Icons.wifi),
           title: const Text('Find TVs'),
           actions: [
-            IconButton(
-              tooltip: 'Troubleshooting & privacy',
-              onPressed: () => _openTroubleshooting(context),
-              icon: const Icon(Icons.help_outline),
-            ),
-            IconButton(
-              tooltip: 'Refresh',
-              onPressed: () =>
-                  ref.read(discoveryControllerProvider.notifier).startScan(),
-              icon: const Icon(Icons.refresh),
+            PopupMenuButton<_FindTvsMenuAction>(
+              tooltip: 'More options',
+              onSelected: (action) {
+                switch (action) {
+                  case _FindTvsMenuAction.addIp:
+                    _openAddIp(context);
+                  case _FindTvsMenuAction.troubleshooting:
+                    _openTroubleshooting(context);
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: _FindTvsMenuAction.addIp,
+                  child: Text('Add TV by IP'),
+                ),
+                PopupMenuItem(
+                  value: _FindTvsMenuAction.troubleshooting,
+                  child: Text('Troubleshooting & privacy'),
+                ),
+              ],
             ),
           ],
         ),
@@ -118,20 +199,16 @@ class FindTvsScreen extends ConsumerWidget {
                   child: _DeviceListBody(
                     state: discoveryState,
                     savedDevices: savedDevicesAsync.valueOrNull ?? const [],
-                    onRetry: () => ref
+                    onRefresh: () => ref
                         .read(discoveryControllerProvider.notifier)
                         .startScan(),
+                    onAddIp: () => _openAddIp(context),
                     onSelectDevice: (d) => _onDeviceSelected(context, d),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: () => _openAddIp(context),
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add IP'),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                    side: const BorderSide(color: AppColors.outline),
+                    onLongPressDevice: (d) {
+                      if (d.isPaired) {
+                        _openRenameSheet(context, ref, d);
+                      }
+                    },
                   ),
                 ),
               ],
@@ -142,6 +219,8 @@ class FindTvsScreen extends ConsumerWidget {
     );
   }
 }
+
+enum _FindTvsMenuAction { addIp, troubleshooting }
 
 class _StatusHeader extends StatelessWidget {
   const _StatusHeader({required this.state});
@@ -188,18 +267,22 @@ class _DeviceListBody extends StatelessWidget {
   const _DeviceListBody({
     required this.state,
     required this.savedDevices,
-    required this.onRetry,
+    required this.onRefresh,
+    required this.onAddIp,
     required this.onSelectDevice,
+    required this.onLongPressDevice,
   });
 
   final DiscoveryState state;
   final List<SavedDevice> savedDevices;
-  final VoidCallback onRetry;
+  final Future<void> Function() onRefresh;
+  final VoidCallback onAddIp;
   final ValueChanged<DeviceDescriptor> onSelectDevice;
+  final ValueChanged<DeviceDescriptor> onLongPressDevice;
 
   @override
   Widget build(BuildContext context) {
-    final savedIds = {for (final s in savedDevices) s.id};
+    final savedById = {for (final s in savedDevices) s.id: s};
 
     final discovered = switch (state) {
       DiscoveryScanning(:final devices) => devices,
@@ -216,30 +299,49 @@ class _DeviceListBody extends StatelessWidget {
     if (discovered.isEmpty &&
         offlineSaved.isEmpty &&
         (state is DiscoveryEmpty || state is DiscoveryError)) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.tv_off_outlined,
-              size: 48,
-              color: AppColors.textSecondary,
+      return RefreshIndicator(
+        onRefresh: onRefresh,
+        color: Colors.transparent,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.tv_off_outlined,
+                      size: 48,
+                      color: AppColors.textSecondary,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Make sure your phone and TV are on the same Wi-Fi network.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                    ),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: onRefresh,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Retry scan'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: onAddIp,
+                      child: const Text('Add TV by IP'),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 12),
-            Text(
-              'Make sure your phone and TV are on the same Wi-Fi network.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: onRetry,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Retry scan'),
-            ),
-          ],
+          ),
         ),
       );
     }
@@ -259,6 +361,7 @@ class _DeviceListBody extends StatelessWidget {
           _DeviceCard(
             device: saved,
             onTap: () => onSelectDevice(saved),
+            onLongPress: () => onLongPressDevice(saved),
           ),
           const SizedBox(height: 10),
         ],
@@ -276,22 +379,33 @@ class _DeviceListBody extends StatelessWidget {
             ),
           ),
         for (final raw in discovered) ...[
-          _DeviceCard(
-            device: raw.copyWith(
-              isPaired: raw.isPaired || savedIds.contains(raw.id),
-            ),
-            onTap: () => onSelectDevice(
-              raw.copyWith(
-                isPaired: raw.isPaired || savedIds.contains(raw.id),
-              ),
-            ),
-          ),
+          () {
+            final saved = savedById[raw.id];
+            final resolved = raw.copyWith(
+              isPaired: raw.isPaired || saved != null,
+              alias: saved?.alias ?? raw.alias,
+            );
+            return _DeviceCard(
+              device: resolved,
+              onTap: () => onSelectDevice(resolved),
+              onLongPress: () => onLongPressDevice(resolved),
+            );
+          }(),
           const SizedBox(height: 10),
         ],
       ],
     ];
 
-    return ListView(children: items);
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      color: Colors.transparent,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: items,
+      ),
+    );
   }
 }
 
@@ -299,10 +413,12 @@ class _DeviceCard extends StatelessWidget {
   const _DeviceCard({
     required this.device,
     required this.onTap,
+    this.onLongPress,
   });
 
   final DeviceDescriptor device;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -314,6 +430,7 @@ class _DeviceCard extends StatelessWidget {
     return Card(
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
         borderRadius: BorderRadius.circular(14),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -326,7 +443,7 @@ class _DeviceCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      device.name,
+                      device.displayName,
                       style: textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),

@@ -40,6 +40,9 @@ final class _FakeSavedDevicesStore implements SavedDevicesStore {
 
   @override
   Future<void> save(SavedDevice device) async => devices.add(device);
+
+  @override
+  Future<void> updateAlias({required String deviceId, String? alias}) async {}
 }
 
 void main() {
@@ -89,5 +92,12 @@ void main() {
       find.text('Pairing was rejected or the code was incorrect. Try again.'),
       findsOneWidget,
     );
+    expect(find.text('Try again'), findsOneWidget);
+
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pairing code'), findsOneWidget);
+    expect(find.text('Submit code'), findsOneWidget);
   });
 }

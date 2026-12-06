@@ -122,6 +122,7 @@ class DeviceDescriptor {
     required this.id,
     required this.name,
     required this.host,
+    this.alias,
     this.port,
     this.protocolId,
     this.isProtocolSupported = false,
@@ -132,6 +133,7 @@ class DeviceDescriptor {
   /// Stable internal device identifier (never rely solely on transient IP).
   final String id;
   final String name;
+  final String? alias;
   final String host;
   final int? port;
   final String? protocolId;
@@ -139,9 +141,17 @@ class DeviceDescriptor {
   final bool isPaired;
   final DeviceCapabilities capabilities;
 
+  /// User-facing name: prefers non-empty [alias] over hardware [name].
+  String get displayName {
+    final trimmed = alias?.trim();
+    return (trimmed != null && trimmed.isNotEmpty) ? trimmed : name;
+  }
+
   DeviceDescriptor copyWith({
     String? id,
     String? name,
+    String? alias,
+    bool clearAlias = false,
     String? host,
     int? port,
     String? protocolId,
@@ -152,6 +162,7 @@ class DeviceDescriptor {
     return DeviceDescriptor(
       id: id ?? this.id,
       name: name ?? this.name,
+      alias: clearAlias ? null : (alias ?? this.alias),
       host: host ?? this.host,
       port: port ?? this.port,
       protocolId: protocolId ?? this.protocolId,
@@ -167,6 +178,7 @@ class DeviceDescriptor {
       other is DeviceDescriptor &&
           other.id == id &&
           other.name == name &&
+          other.alias == alias &&
           other.host == host &&
           other.port == port &&
           other.protocolId == protocolId &&
@@ -178,6 +190,7 @@ class DeviceDescriptor {
   int get hashCode => Object.hash(
         id,
         name,
+        alias,
         host,
         port,
         protocolId,
@@ -195,20 +208,28 @@ class SavedDevice {
     required this.name,
     required this.lastKnownHost,
     required this.protocolId,
+    this.alias,
     this.port,
     this.capabilities = const DeviceCapabilities(),
   });
 
   final String id;
   final String name;
+  final String? alias;
   final String lastKnownHost;
   final int? port;
   final String protocolId;
   final DeviceCapabilities capabilities;
 
+  String get displayName {
+    final trimmed = alias?.trim();
+    return (trimmed != null && trimmed.isNotEmpty) ? trimmed : name;
+  }
+
   DeviceDescriptor toDescriptor({bool isPaired = true}) => DeviceDescriptor(
         id: id,
         name: name,
+        alias: alias,
         host: lastKnownHost,
         port: port,
         protocolId: protocolId,
@@ -220,6 +241,7 @@ class SavedDevice {
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
+        if (alias != null) 'alias': alias,
         'lastKnownHost': lastKnownHost,
         'port': port,
         'protocolId': protocolId,
@@ -242,6 +264,7 @@ class SavedDevice {
     return SavedDevice(
       id: json['id'] as String,
       name: json['name'] as String,
+      alias: json['alias'] as String?,
       lastKnownHost: json['lastKnownHost'] as String,
       port: json['port'] as int?,
       protocolId: json['protocolId'] as String,

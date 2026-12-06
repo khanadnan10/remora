@@ -41,13 +41,14 @@ void main() {
 
     expect(find.text('Find TVs'), findsOneWidget);
     expect(find.text('Scanning for Android TVs...'), findsOneWidget);
-    expect(find.text('Add IP'), findsOneWidget);
+    expect(find.byTooltip('More options'), findsOneWidget);
 
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
 
     expect(find.text('XStream_Smart_Box_001'), findsOneWidget);
     expect(find.text('192.168.1.9'), findsOneWidget);
+    expect(find.text('Add IP'), findsNothing);
   });
 
   testWidgets('FindTvsScreen shows empty state with Retry scan', (
@@ -141,5 +142,71 @@ void main() {
 
     expect(find.text('Exit Remora?'), findsNothing);
     expect(find.text('Find TVs'), findsOneWidget);
+  });
+
+  testWidgets('FindTvsScreen supports pull-to-refresh', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          wifiCheckProvider.overrideWithValue(() async => true),
+          discoverySourceProvider.overrideWithValue(MockDiscoverySource()),
+          protocolRegistryProvider.overrideWithValue(
+            ProtocolRegistry([MockRemoteProtocol()]),
+          ),
+          savedDevicesProvider.overrideWith((ref) async => const []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const FindTvsScreen(),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RefreshIndicator), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, 300));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(find.text('XStream_Smart_Box_001'), findsOneWidget);
+  });
+
+  testWidgets('FindTvsScreen opens nickname sheet on long-press of paired TV', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          wifiCheckProvider.overrideWithValue(() async => true),
+          discoverySourceProvider.overrideWithValue(_EmptySource()),
+          savedDevicesProvider.overrideWith(
+            (ref) async => const [
+              SavedDevice(
+                id: 'saved-1',
+                name: 'XStream_Smart_Box_001',
+                lastKnownHost: '192.168.1.9',
+                protocolId: 'android_tv_remote_v2',
+              ),
+            ],
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const FindTvsScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.text('XStream_Smart_Box_001'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Set device nickname'), findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
   });
 }

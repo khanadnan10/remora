@@ -42,6 +42,9 @@ final class _FakeSavedDevicesStore implements SavedDevicesStore {
     devices.removeWhere((d) => d.id == device.id);
     devices.add(device);
   }
+
+  @override
+  Future<void> updateAlias({required String deviceId, String? alias}) async {}
 }
 
 void main() {

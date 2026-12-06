@@ -122,4 +122,63 @@ void main() {
 
     expect(find.text('Find TVs Home'), findsOneWidget);
   });
+
+  testWidgets(
+      'RemoteScreen back press returns to Find TVs after pushReplacement', (
+    tester,
+  ) async {
+    final router = GoRouter(
+      initialLocation: '/find-tvs',
+      routes: [
+        GoRoute(
+          path: '/find-tvs',
+          builder: (_, __) => const Scaffold(body: Text('Find TVs Home')),
+        ),
+        GoRoute(
+          path: '/pairing',
+          builder: (context, _) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () =>
+                  context.pushReplacement('/remote', extra: testDevice),
+              child: const Text('Complete Pair'),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/remote',
+          builder: (_, __) => const RemoteScreen(device: testDevice),
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          protocolRegistryProvider.overrideWithValue(
+            ProtocolRegistry([MockRemoteProtocol()]),
+          ),
+          secureCredentialStoreProvider
+              .overrideWithValue(_FakeCredentialStore()),
+        ],
+        child: MaterialApp.router(
+          theme: AppTheme.dark(),
+          routerConfig: router,
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    router.push('/pairing');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Complete Pair'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Remote'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Find TVs Home'), findsOneWidget);
+  });
 }

@@ -37,6 +37,14 @@ class RemoteScreen extends ConsumerWidget {
       },
     );
 
+    final savedDevices =
+        ref.watch(savedDevicesProvider).valueOrNull ?? const [];
+    final savedMatch = savedDevices.where((s) => s.id == device.id).firstOrNull;
+    final effectiveDevice = savedMatch != null
+        ? device.copyWith(
+            alias: savedMatch.alias, clearAlias: savedMatch.alias == null)
+        : device;
+
     final sessionState = ref.watch(remoteSessionProvider(device));
     final controller = ref.read(remoteSessionProvider(device).notifier);
 
@@ -55,354 +63,425 @@ class RemoteScreen extends ConsumerWidget {
 
     void pressKey(RemoteKey key) => controller.sendKey(key);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Remote'),
-            Text(
-              _statusSubtitle(sessionState),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: isConnected
-                        ? AppColors.success
-                        : AppColors.textSecondary,
-                  ),
-            ),
-          ],
-        ),
-        actions: [
-          if (capabilities.supportsKey(RemoteKey.power))
-            IconButton(
-              tooltip: 'Power',
-              onPressed: keyEnabled(RemoteKey.power)
-                  ? () => pressKey(RemoteKey.power)
-                  : null,
-              icon: const Icon(Icons.power_settings_new),
-            ),
-          PopupMenuButton<_RemoteMenuAction>(
-            tooltip: 'Connection options',
-            onSelected: (action) async {
-              switch (action) {
-                case _RemoteMenuAction.reconnect:
-                  await controller.connect();
-                case _RemoteMenuAction.diagnostics:
-                  if (context.mounted) {
-                    _showDiagnostics(context, device, sessionState);
-                  }
-                case _RemoteMenuAction.forget:
-                  await ref.read(savedDevicesStoreProvider).forget(device.id);
-                  ref.invalidate(savedDevicesProvider);
-                  if (context.mounted) {
-                    context.go('/find-tvs');
-                  }
-              }
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(
-                value: _RemoteMenuAction.reconnect,
-                child: Text('Reconnect'),
-              ),
-              PopupMenuItem(
-                value: _RemoteMenuAction.diagnostics,
-                child: Text('Device diagnostics'),
-              ),
-              PopupMenuItem(
-                value: _RemoteMenuAction.forget,
-                child: Text('Forget device'),
+    final canPop =
+        GoRouter.maybeOf(context)?.canPop() ?? Navigator.of(context).canPop();
+
+    return PopScope(
+      canPop: canPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && context.mounted) {
+          context.go('/find-tvs');
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Remote'),
+              Text(
+                _statusSubtitle(effectiveDevice, sessionState),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: isConnected
+                          ? AppColors.success
+                          : AppColors.textSecondary,
+                    ),
               ),
             ],
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            if (sessionState is RemoteDisconnected)
-              _ConnectionBanner(
-                message: sessionState.failure?.userMessage ??
-                    'Disconnected from ${device.name}.',
-                onRetry: controller.connect,
-              )
-            else if (sessionState is RemoteReconnecting)
-              _ConnectionBanner(
-                message:
-                    'Reconnecting (${sessionState.attempt}/${sessionState.maxAttempts})...',
-              )
-            else if (sessionState is RemoteConnected &&
-                sessionState.lastCommandError != null)
-              _ConnectionBanner(
-                message: sessionState.lastCommandError!.userMessage,
+          actions: [
+            if (capabilities.supportsKey(RemoteKey.power))
+              IconButton(
+                tooltip: 'Power',
+                onPressed: keyEnabled(RemoteKey.power)
+                    ? () => pressKey(RemoteKey.power)
+                    : null,
+                icon: const Icon(Icons.power_settings_new),
               ),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 12,
-                    ),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 340),
-                        child: Column(
-                          children: [
-                            // Group 1: Power / AV Input / Mute
-                            _ButtonRow(
-                              children: [
-                                RemotePillButton(
-                                  label: 'Power',
-                                  isCircular: true,
-                                  enabled: keyEnabled(RemoteKey.power),
-                                  onPressed: () => pressKey(RemoteKey.power),
-                                  child: const Icon(
-                                    Icons.power_settings_new,
-                                    color: AppColors.powerRed,
-                                  ),
-                                ),
-                                RemotePillButton(
-                                  label: 'av/input',
-                                  enabled: keyEnabled(RemoteKey.input),
-                                  onPressed: () => pressKey(RemoteKey.input),
-                                  child: const Text('av/\u21BA'),
-                                ),
-                                RemotePillButton(
-                                  label: 'Mute',
-                                  isCircular: true,
-                                  enabled: keyEnabled(RemoteKey.mute),
-                                  onPressed: () => pressKey(RemoteKey.mute),
-                                  child: const Icon(Icons.volume_off),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 14),
-
-                            // Group 2: Live / Record / Guide
-                            _ButtonRow(
-                              children: [
-                                RemotePillButton(
-                                  label: 'live',
-                                  enabled: keyEnabled(RemoteKey.live),
-                                  onPressed: () => pressKey(RemoteKey.live),
-                                ),
-                                RemotePillButton(
-                                  label: 'rec',
-                                  enabled: keyEnabled(RemoteKey.record),
-                                  onPressed: () => pressKey(RemoteKey.record),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.circle,
-                                        size: 10,
-                                        color: AppColors.recordRed,
-                                      ),
-                                      SizedBox(width: 6),
-                                      Text('rec'),
-                                    ],
-                                  ),
-                                ),
-                                RemotePillButton(
-                                  label: 'guide',
-                                  enabled: keyEnabled(RemoteKey.guide),
-                                  onPressed: () => pressKey(RemoteKey.guide),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 20),
-
-                            // Group 3: D-pad + OK
-                            DPadCluster(
-                              onKey: pressKey,
-                              isKeyEnabled: keyEnabled,
-                            ),
-                            const SizedBox(height: 20),
-
-                            // Group 4: Back / Assistant / Menu
-                            _ButtonRow(
-                              children: [
-                                RemotePillButton(
-                                  label: 'Back',
-                                  isCircular: true,
-                                  enabled: keyEnabled(RemoteKey.back),
-                                  onPressed: () => pressKey(RemoteKey.back),
-                                  child: const Icon(Icons.arrow_back),
-                                ),
-                                RemotePillButton(
-                                  label: isVoiceListening
-                                      ? 'Stop listening'
-                                      : 'Assistant',
-                                  isCircular: true,
-                                  enabled: keyEnabled(RemoteKey.assistant) &&
-                                      capabilities.supportsVoice,
-                                  onPressed: controller.toggleVoice,
-                                  child: isVoiceListening
-                                      ? const Icon(
-                                          Icons.mic,
-                                          color: AppColors.primary,
-                                        )
-                                      : const _AssistantDotsIcon(),
-                                ),
-                                RemotePillButton(
-                                  label: 'Menu',
-                                  isCircular: true,
-                                  enabled: keyEnabled(RemoteKey.menu),
-                                  onPressed: () => pressKey(RemoteKey.menu),
-                                  child: const Icon(Icons.menu),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-
-                            // Group 5: VOL / Home / CH
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                RemoteRockerPill(
-                                  title: 'VOL',
-                                  upLabel: 'Volume Up',
-                                  downLabel: 'Volume Down',
-                                  upEnabled: keyEnabled(RemoteKey.volumeUp),
-                                  downEnabled: keyEnabled(RemoteKey.volumeDown),
-                                  onUp: () => pressKey(RemoteKey.volumeUp),
-                                  onDown: () => pressKey(RemoteKey.volumeDown),
-                                ),
-                                RemotePillButton(
-                                  label: 'Home',
-                                  isCircular: true,
-                                  enabled: keyEnabled(RemoteKey.home),
-                                  onPressed: () => pressKey(RemoteKey.home),
-                                  child: const Icon(Icons.home),
-                                ),
-                                RemoteRockerPill(
-                                  title: 'CH',
-                                  upLabel: 'Channel Up',
-                                  downLabel: 'Channel Down',
-                                  upEnabled: keyEnabled(RemoteKey.channelUp),
-                                  downEnabled:
-                                      keyEnabled(RemoteKey.channelDown),
-                                  onUp: () => pressKey(RemoteKey.channelUp),
-                                  onDown: () => pressKey(RemoteKey.channelDown),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-
-                            // Group 6: Netflix / YouTube / Prime Video
-                            _ButtonRow(
-                              children: [
-                                RemotePillButton(
-                                  label: 'Netflix',
-                                  width: 88,
-                                  enabled: appEnabled(RemoteAppIds.netflix),
-                                  onPressed: () => controller
-                                      .launchApp(RemoteAppIds.netflix),
-                                  child: const NetflixLogo(),
-                                ),
-                                RemotePillButton(
-                                  label: 'YouTube',
-                                  width: 88,
-                                  enabled: appEnabled(RemoteAppIds.youtube),
-                                  onPressed: () => controller
-                                      .launchApp(RemoteAppIds.youtube),
-                                  child: const YouTubeLogo(),
-                                ),
-                                RemotePillButton(
-                                  label: 'Prime Video',
-                                  width: 88,
-                                  enabled: appEnabled(RemoteAppIds.primeVideo),
-                                  onPressed: () => controller
-                                      .launchApp(RemoteAppIds.primeVideo),
-                                  child: const PrimeVideoLogo(),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-
-                            // Group 7 & 8: Numeric keypad + bottom Mute / 0 / Color dots
-                            for (final row in const [
-                              [
-                                (label: '1', key: RemoteKey.digit1),
-                                (label: '2', key: RemoteKey.digit2),
-                                (label: '3', key: RemoteKey.digit3),
-                              ],
-                              [
-                                (label: '4', key: RemoteKey.digit4),
-                                (label: '5', key: RemoteKey.digit5),
-                                (label: '6', key: RemoteKey.digit6),
-                              ],
-                              [
-                                (label: '7', key: RemoteKey.digit7),
-                                (label: '8', key: RemoteKey.digit8),
-                                (label: '9', key: RemoteKey.digit9),
-                              ],
-                            ]) ...[
+            PopupMenuButton<_RemoteMenuAction>(
+              tooltip: 'Connection options',
+              onSelected: (action) async {
+                switch (action) {
+                  case _RemoteMenuAction.rename:
+                    if (context.mounted) {
+                      await _showRenameDialog(context, ref, effectiveDevice);
+                    }
+                  case _RemoteMenuAction.reconnect:
+                    await controller.connect();
+                  case _RemoteMenuAction.diagnostics:
+                    if (context.mounted) {
+                      _showDiagnostics(context, effectiveDevice, sessionState);
+                    }
+                  case _RemoteMenuAction.forget:
+                    await ref.read(savedDevicesStoreProvider).forget(device.id);
+                    ref.invalidate(savedDevicesProvider);
+                    await ref.read(savedDevicesProvider.future);
+                    ref.invalidate(discoveryControllerProvider);
+                    if (context.mounted) {
+                      context.go('/find-tvs');
+                    }
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: _RemoteMenuAction.rename,
+                  child: Text('Rename device'),
+                ),
+                PopupMenuItem(
+                  value: _RemoteMenuAction.reconnect,
+                  child: Text('Reconnect'),
+                ),
+                PopupMenuItem(
+                  value: _RemoteMenuAction.diagnostics,
+                  child: Text('Device diagnostics'),
+                ),
+                PopupMenuItem(
+                  value: _RemoteMenuAction.forget,
+                  child: Text('Forget device'),
+                ),
+              ],
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              if (sessionState is RemoteDisconnected)
+                _ConnectionBanner(
+                  message: sessionState.failure?.userMessage ??
+                      'Disconnected from ${device.name}.',
+                  onRetry: controller.connect,
+                )
+              else if (sessionState is RemoteReconnecting)
+                _ConnectionBanner(
+                  message:
+                      'Reconnecting (${sessionState.attempt}/${sessionState.maxAttempts})...',
+                )
+              else if (sessionState is RemoteConnected &&
+                  sessionState.lastCommandError != null)
+                _ConnectionBanner(
+                  message: sessionState.lastCommandError!.userMessage,
+                ),
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 340),
+                          child: Column(
+                            children: [
+                              // Group 1: Power / AV Input / Mute
                               _ButtonRow(
                                 children: [
-                                  for (final item in row)
-                                    RemotePillButton(
-                                      label: item.label,
-                                      enabled: keyEnabled(item.key),
-                                      onPressed: () => pressKey(item.key),
+                                  RemotePillButton(
+                                    label: 'Power',
+                                    isCircular: true,
+                                    enabled: keyEnabled(RemoteKey.power),
+                                    onPressed: () => pressKey(RemoteKey.power),
+                                    child: const Icon(
+                                      Icons.power_settings_new,
+                                      color: AppColors.powerRed,
                                     ),
+                                  ),
+                                  RemotePillButton(
+                                    label: 'av/input',
+                                    enabled: keyEnabled(RemoteKey.input),
+                                    onPressed: () => pressKey(RemoteKey.input),
+                                    child: const Text('av/\u21BA'),
+                                  ),
+                                  RemotePillButton(
+                                    label: 'Mute',
+                                    isCircular: true,
+                                    enabled: keyEnabled(RemoteKey.mute),
+                                    onPressed: () => pressKey(RemoteKey.mute),
+                                    child: const Icon(Icons.volume_off),
+                                  ),
                                 ],
                               ),
-                              const SizedBox(height: 12),
-                            ],
+                              const SizedBox(height: 14),
 
-                            // Bottom row: Mute, 0, Color function keys
-                            _ButtonRow(
-                              children: [
-                                RemotePillButton(
-                                  label: 'Mute',
-                                  enabled: keyEnabled(RemoteKey.mute),
-                                  onPressed: () => pressKey(RemoteKey.mute),
-                                  child: const Icon(Icons.volume_off),
+                              // Group 2: Live / Record / Guide
+                              _ButtonRow(
+                                children: [
+                                  RemotePillButton(
+                                    label: 'live',
+                                    enabled: keyEnabled(RemoteKey.live),
+                                    onPressed: () => pressKey(RemoteKey.live),
+                                  ),
+                                  RemotePillButton(
+                                    label: 'rec',
+                                    enabled: keyEnabled(RemoteKey.record),
+                                    onPressed: () => pressKey(RemoteKey.record),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.circle,
+                                          size: 10,
+                                          color: AppColors.recordRed,
+                                        ),
+                                        SizedBox(width: 6),
+                                        Text('rec'),
+                                      ],
+                                    ),
+                                  ),
+                                  RemotePillButton(
+                                    label: 'guide',
+                                    enabled: keyEnabled(RemoteKey.guide),
+                                    onPressed: () => pressKey(RemoteKey.guide),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 20),
+
+                              // Group 3: D-pad + OK
+                              DPadCluster(
+                                onKey: pressKey,
+                                isKeyEnabled: keyEnabled,
+                              ),
+                              const SizedBox(height: 20),
+
+                              // Group 4: Back / Assistant / Menu
+                              _ButtonRow(
+                                children: [
+                                  RemotePillButton(
+                                    label: 'Back',
+                                    isCircular: true,
+                                    enabled: keyEnabled(RemoteKey.back),
+                                    onPressed: () => pressKey(RemoteKey.back),
+                                    child: const Icon(Icons.arrow_back),
+                                  ),
+                                  RemotePillButton(
+                                    label: isVoiceListening
+                                        ? 'Stop listening'
+                                        : 'Assistant',
+                                    isCircular: true,
+                                    enabled: keyEnabled(RemoteKey.assistant) &&
+                                        capabilities.supportsVoice,
+                                    onPressed: controller.toggleVoice,
+                                    child: isVoiceListening
+                                        ? const Icon(
+                                            Icons.mic,
+                                            color: AppColors.primary,
+                                          )
+                                        : const _AssistantDotsIcon(),
+                                  ),
+                                  RemotePillButton(
+                                    label: 'Menu',
+                                    isCircular: true,
+                                    enabled: keyEnabled(RemoteKey.menu),
+                                    onPressed: () => pressKey(RemoteKey.menu),
+                                    child: const Icon(Icons.menu),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 18),
+
+                              // Group 5: VOL / Home / CH
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  RemoteRockerPill(
+                                    title: 'VOL',
+                                    upLabel: 'Volume Up',
+                                    downLabel: 'Volume Down',
+                                    upEnabled: keyEnabled(RemoteKey.volumeUp),
+                                    downEnabled:
+                                        keyEnabled(RemoteKey.volumeDown),
+                                    onUp: () => pressKey(RemoteKey.volumeUp),
+                                    onDown: () =>
+                                        pressKey(RemoteKey.volumeDown),
+                                  ),
+                                  RemotePillButton(
+                                    label: 'Home',
+                                    isCircular: true,
+                                    enabled: keyEnabled(RemoteKey.home),
+                                    onPressed: () => pressKey(RemoteKey.home),
+                                    child: const Icon(Icons.home),
+                                  ),
+                                  RemoteRockerPill(
+                                    title: 'CH',
+                                    upLabel: 'Channel Up',
+                                    downLabel: 'Channel Down',
+                                    upEnabled: keyEnabled(RemoteKey.channelUp),
+                                    downEnabled:
+                                        keyEnabled(RemoteKey.channelDown),
+                                    onUp: () => pressKey(RemoteKey.channelUp),
+                                    onDown: () =>
+                                        pressKey(RemoteKey.channelDown),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 18),
+
+                              // Group 6: Netflix / YouTube / Prime Video
+                              _ButtonRow(
+                                children: [
+                                  RemotePillButton(
+                                    label: 'Netflix',
+                                    width: 88,
+                                    enabled: appEnabled(RemoteAppIds.netflix),
+                                    onPressed: () => controller
+                                        .launchApp(RemoteAppIds.netflix),
+                                    child: const NetflixLogo(),
+                                  ),
+                                  RemotePillButton(
+                                    label: 'YouTube',
+                                    width: 88,
+                                    enabled: appEnabled(RemoteAppIds.youtube),
+                                    onPressed: () => controller
+                                        .launchApp(RemoteAppIds.youtube),
+                                    child: const YouTubeLogo(),
+                                  ),
+                                  RemotePillButton(
+                                    label: 'Prime Video',
+                                    width: 88,
+                                    enabled:
+                                        appEnabled(RemoteAppIds.primeVideo),
+                                    onPressed: () => controller
+                                        .launchApp(RemoteAppIds.primeVideo),
+                                    child: const PrimeVideoLogo(),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 18),
+
+                              // Group 7 & 8: Numeric keypad + bottom Mute / 0 / Color dots
+                              for (final row in const [
+                                [
+                                  (label: '1', key: RemoteKey.digit1),
+                                  (label: '2', key: RemoteKey.digit2),
+                                  (label: '3', key: RemoteKey.digit3),
+                                ],
+                                [
+                                  (label: '4', key: RemoteKey.digit4),
+                                  (label: '5', key: RemoteKey.digit5),
+                                  (label: '6', key: RemoteKey.digit6),
+                                ],
+                                [
+                                  (label: '7', key: RemoteKey.digit7),
+                                  (label: '8', key: RemoteKey.digit8),
+                                  (label: '9', key: RemoteKey.digit9),
+                                ],
+                              ]) ...[
+                                _ButtonRow(
+                                  children: [
+                                    for (final item in row)
+                                      RemotePillButton(
+                                        label: item.label,
+                                        enabled: keyEnabled(item.key),
+                                        onPressed: () => pressKey(item.key),
+                                      ),
+                                  ],
                                 ),
-                                RemotePillButton(
-                                  label: '0',
-                                  enabled: keyEnabled(RemoteKey.digit0),
-                                  onPressed: () => pressKey(RemoteKey.digit0),
-                                ),
-                                RemotePillButton(
-                                  label: 'Color functions',
-                                  enabled: keyEnabled(RemoteKey.red) ||
-                                      keyEnabled(RemoteKey.yellow) ||
-                                      keyEnabled(RemoteKey.blue),
-                                  onPressed: () => pressKey(RemoteKey.red),
-                                  child: const _ColorDotsIcon(),
-                                ),
+                                const SizedBox(height: 12),
                               ],
-                            ),
-                            const SizedBox(height: 16),
-                          ],
+
+                              // Bottom row: Mute, 0, Color function keys
+                              _ButtonRow(
+                                children: [
+                                  RemotePillButton(
+                                    label: 'Mute',
+                                    enabled: keyEnabled(RemoteKey.mute),
+                                    onPressed: () => pressKey(RemoteKey.mute),
+                                    child: const Icon(Icons.volume_off),
+                                  ),
+                                  RemotePillButton(
+                                    label: '0',
+                                    enabled: keyEnabled(RemoteKey.digit0),
+                                    onPressed: () => pressKey(RemoteKey.digit0),
+                                  ),
+                                  RemotePillButton(
+                                    label: 'Color functions',
+                                    enabled: keyEnabled(RemoteKey.red) ||
+                                        keyEnabled(RemoteKey.yellow) ||
+                                        keyEnabled(RemoteKey.blue),
+                                    onPressed: () => pressKey(RemoteKey.red),
+                                    child: const _ColorDotsIcon(),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                },
+                    );
+                  },
+                ),
               ),
-            ),
-            if (isVoiceListening)
-              VoiceListeningBar(onStop: controller.toggleVoice),
-          ],
+              if (isVoiceListening)
+                VoiceListeningBar(onStop: controller.toggleVoice),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  String _statusSubtitle(RemoteSessionState state) {
+  String _statusSubtitle(
+    DeviceDescriptor target,
+    RemoteSessionState state,
+  ) {
     return switch (state) {
-      RemoteConnecting() => '${device.name} • Connecting...',
-      RemoteConnected() => '${device.name} • Connected',
-      RemoteReconnecting() => '${device.name} • Reconnecting...',
-      RemoteDisconnected() => '${device.name} • Disconnected',
+      RemoteConnecting() => '${target.displayName} • Connecting...',
+      RemoteConnected() => '${target.displayName} • Connected',
+      RemoteReconnecting() => '${target.displayName} • Reconnecting...',
+      RemoteDisconnected() => '${target.displayName} • Disconnected',
     };
+  }
+
+  Future<void> _showRenameDialog(
+    BuildContext context,
+    WidgetRef ref,
+    DeviceDescriptor target,
+  ) async {
+    final textController = TextEditingController(text: target.alias ?? '');
+    final newAlias = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Rename device'),
+        content: TextField(
+          controller: textController,
+          autofocus: true,
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(
+            labelText: 'Nickname',
+            hintText: target.name,
+          ),
+          onSubmitted: (value) => Navigator.of(context).pop(value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(textController.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    textController.dispose();
+
+    if (newAlias != null) {
+      await ref
+          .read(savedDevicesStoreProvider)
+          .updateAlias(deviceId: target.id, alias: newAlias);
+      ref.invalidate(savedDevicesProvider);
+    }
   }
 
   void _showDiagnostics(
     BuildContext context,
-    DeviceDescriptor device,
+    DeviceDescriptor target,
     RemoteSessionState state,
   ) {
     showDialog<void>(
@@ -413,10 +492,11 @@ class RemoteScreen extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Name: ${device.name}'),
-            Text('Host: ${device.host}'),
-            Text('Protocol: ${device.protocolId ?? 'Unknown'}'),
-            Text('Status: ${_statusSubtitle(state)}'),
+            Text('Display name: ${target.displayName}'),
+            Text('Device name: ${target.name}'),
+            Text('Host: ${target.host}'),
+            Text('Protocol: ${target.protocolId ?? 'Unknown'}'),
+            Text('Status: ${_statusSubtitle(target, state)}'),
           ],
         ),
         actions: [
@@ -430,7 +510,7 @@ class RemoteScreen extends ConsumerWidget {
   }
 }
 
-enum _RemoteMenuAction { reconnect, diagnostics, forget }
+enum _RemoteMenuAction { rename, reconnect, diagnostics, forget }
 
 class _ButtonRow extends StatelessWidget {
   const _ButtonRow({required this.children});

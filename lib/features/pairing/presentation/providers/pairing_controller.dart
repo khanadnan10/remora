@@ -59,6 +59,7 @@ final class PairingController
             SavedDevice(
               id: device.id,
               name: device.name,
+              alias: device.alias,
               lastKnownHost: device.host,
               port: device.port,
               protocolId: protocol.id,

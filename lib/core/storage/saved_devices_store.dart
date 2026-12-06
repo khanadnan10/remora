@@ -10,6 +10,7 @@ import 'secure_credential_store.dart';
 abstract interface class SavedDevicesStore {
   Future<List<SavedDevice>> loadAll();
   Future<void> save(SavedDevice device);
+  Future<void> updateAlias({required String deviceId, String? alias});
   Future<void> forget(String deviceId);
 }
 
@@ -54,6 +55,34 @@ final class SharedPrefsSavedDevicesStore implements SavedDevicesStore {
       for (final existing in current)
         if (existing.id != device.id) existing,
       device,
+    ];
+    await prefs.setStringList(
+      _storageKey,
+      updated.map((d) => jsonEncode(d.toJson())).toList(),
+    );
+  }
+
+  @override
+  Future<void> updateAlias({required String deviceId, String? alias}) async {
+    final prefs = await _preferences;
+    final current = await loadAll();
+    final normalized = alias?.trim();
+    final updated = [
+      for (final existing in current)
+        if (existing.id == deviceId)
+          SavedDevice(
+            id: existing.id,
+            name: existing.name,
+            alias: (normalized != null && normalized.isNotEmpty)
+                ? normalized
+                : null,
+            lastKnownHost: existing.lastKnownHost,
+            port: existing.port,
+            protocolId: existing.protocolId,
+            capabilities: existing.capabilities,
+          )
+        else
+          existing,
     ];
     await prefs.setStringList(
       _storageKey,
