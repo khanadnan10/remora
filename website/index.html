@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Remora: WiFi TV Remote — Android TV &amp; Google TV</title>
+  <meta name="description" content="Fast, private Wi-Fi remote for Android TV and Google TV. Local-only discovery, full controls, voice search, and quick notification actions." />
+  <link rel="icon" type="image/png" href="assets/remora_icon.png" />
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #141414;
+      --surface-container: #1f1f1f;
+      --surface-high: #2b2b2b;
+      --outline: #333333;
+      --primary: #ffffff;
+      --on-primary: #000000;
+      --text-secondary: #a6a6a6;
+      --accent-blue: #276ef1;
+      --success: #05944f;
+      --power-red: #e11900;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background:
+        radial-gradient(60% 420px at 50% 0%, rgba(39, 110, 241, 0.14), transparent 70%),
+        var(--bg);
+      color: var(--primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: transparent;
+      transition: background 0.2s ease, backdrop-filter 0.2s ease;
+    }
+
+    header.scrolled {
+      background: rgba(0, 0, 0, 0.82);
+      backdrop-filter: blur(14px);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 68px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 17px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand img {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      border: 1px solid var(--outline);
+    }
+
+    .nav-cta {
+      background: var(--surface-container);
+      color: var(--primary);
+      border: 1px solid var(--outline);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      transition: background 0.15s ease;
+    }
+
+    .nav-cta:hover {
+      background: var(--surface-high);
+    }
+
+    /* Centered Hero */
+    .hero {
+      padding: 64px 0 32px;
+      text-align: center;
+    }
+
+    .pill-badge {
+      position: relative;
+      overflow: hidden;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.1) 0%,
+        rgba(255, 255, 255, 0.04) 100%
+      );
+      backdrop-filter: blur(10px);
+      color: #d6d6d6;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      margin-bottom: 22px;
+    }
+
+    .pill-badge::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        110deg,
+        transparent 30%,
+        rgba(255, 255, 255, 0.16) 50%,
+        transparent 70%
+      );
+      transform: translateX(-100%);
+      animation: badgeSheen 5s ease-in-out infinite;
+    }
+
+    @keyframes badgeSheen {
+      0%, 60% { transform: translateX(-100%); }
+      100% { transform: translateX(100%); }
+    }
+
+    .pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent-blue);
+      animation: pulseDot 2.2s ease-in-out infinite;
+    }
+
+    h1 {
+      font-size: clamp(36px, 5.4vw, 58px);
+      line-height: 1.06;
+      letter-spacing: -0.035em;
+      font-weight: 700;
+      max-width: 740px;
+      margin: 0 auto 16px;
+    }
+
+    .hero-subtitle {
+      color: var(--text-secondary);
+      font-size: 17px;
+      max-width: 540px;
+      margin: 0 auto 28px;
+    }
+
+    .cta-stack {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .cta-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--primary);
+      color: var(--on-primary);
+      font-weight: 600;
+      font-size: 15px;
+      padding: 14px 28px;
+      border-radius: var(--radius);
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+
+    .cta-btn:hover {
+      opacity: 0.92;
+      transform: translateY(-1px);
+    }
+
+    .play-badge {
+      display: inline-block;
+      margin-top: 18px;
+      background: transparent;
+      box-shadow: none;
+      filter: none;
+      transition: transform 0.15s ease;
+    }
+
+    .play-badge:hover {
+      transform: translateY(-1px);
+    }
+
+    .play-badge img {
+      display: block;
+      height: 48px;
+      width: auto;
+    }
+
+    .hero-note {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* Showcase: Phone Frame + Floating Cards */
+    .showcase {
+      position: relative;
+      max-width: 960px;
+      margin: 44px auto 24px;
+      min-height: 560px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Realistic Phone Frame */
+    .phone-frame {
+      width: 300px;
+      background: #0d0d0d;
+      border: 2px solid #2f2f2f;
+      border-radius: 42px;
+      padding: 12px;
+      box-shadow:
+        0 30px 80px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+      position: relative;
+      z-index: 2;
+    }
+
+    .phone-screen {
+      background: var(--bg);
+      border-radius: 32px;
+      padding: 12px 14px 16px;
+      border: 1px solid #1e1e1e;
+    }
+
+    .phone-statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding: 2px 6px 12px;
+    }
+
+    .dynamic-island {
+      width: 78px;
+      height: 18px;
+      background: #141414;
+      border: 1px solid #262626;
+      border-radius: 999px;
+    }
+
+    .app-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding: 0 2px;
+    }
+
+    .tv-name {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .dot-live {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .remote-btn {
+      height: 42px;
+      background: var(--surface-container);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--primary);
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .remote-btn:hover {
+      background: var(--surface-high);
+    }
+
+    .remote-btn:active {
+      transform: scale(0.94);
+    }
+
+    .remote-btn.power { color: var(--power-red); }
+    .remote-btn.mic { color: #6ea8fe; }
+
+    .dpad {
+      background: var(--surface-container);
+      border-radius: 24px;
+      height: 164px;
+      margin: 12px 0;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .dpad-ok {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: var(--surface-high);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .dpad-ok:hover {
+      background: #383838;
+    }
+
+    .dpad-ok:active {
+      transform: scale(0.92);
+    }
+
+    .dot-live {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success);
+      animation: pulseDot 2s ease-in-out infinite;
+    }
+
+    .dpad-arrow {
+      position: absolute;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .dpad-arrow.up { top: 14px; }
+    .dpad-arrow.down { bottom: 14px; }
+    .dpad-arrow.left { left: 18px; }
+    .dpad-arrow.right { right: 18px; }
+
+    .app-chips {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .app-chip {
+      background: var(--surface);
+      border: 1px solid #262626;
+      border-radius: 10px;
+      padding: 8px;
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .home-bar {
+      width: 96px;
+      height: 4px;
+      background: #3a3a3a;
+      border-radius: 999px;
+      margin: 14px auto 0;
+    }
+
+    /* Floating Surrounding Cards */
+    .float-card {
+      position: absolute;
+      width: 248px;
+      background: rgba(20, 20, 20, 0.94);
+      border: 1px solid var(--outline);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
+      text-align: left;
+      z-index: 3;
+    }
+
+    .float-tl { top: 44px; left: 12px; animation: floatSlow 5.5s ease-in-out infinite; }
+    .float-bl { bottom: 54px; left: 0; width: 268px; animation: floatSlow 6.2s ease-in-out 0.6s infinite; }
+    .float-tr { top: 58px; right: 8px; animation: floatSlow 5.8s ease-in-out 0.3s infinite; }
+    .float-br { bottom: 42px; right: 12px; width: 260px; animation: floatSlow 6.4s ease-in-out 0.9s infinite; }
+
+    .bars i.on {
+      background: var(--accent-blue);
+      animation: barWave 2.4s ease-in-out infinite;
+    }
+
+    .bars i.on:nth-child(2) { animation-delay: 0.2s; }
+    .bars i.on:nth-child(3) { animation-delay: 0.4s; }
+    .bars i.on:nth-child(4) { animation-delay: 0.6s; }
+    .bars i.on:nth-child(5) { animation-delay: 0.8s; }
+
+    .hero > .pill-badge,
+    .hero > h1,
+    .hero > .hero-subtitle,
+    .hero > .cta-stack,
+    .phone-frame {
+      animation: fadeUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .hero > h1 { animation-delay: 0.06s; }
+    .hero > .hero-subtitle { animation-delay: 0.12s; }
+    .hero > .cta-stack { animation-delay: 0.18s; }
+    .phone-frame { animation-delay: 0.24s; }
+
+    @keyframes fadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(16px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-7px); }
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(0.85); }
+    }
+
+    @keyframes barWave {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+
+    .fc-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    .fc-metric {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    .fc-metric span {
+      color: var(--accent-blue);
+      font-size: 14px;
+      font-weight: 600;
+      margin-left: 6px;
+    }
+
+    .bars {
+      display: flex;
+      gap: 4px;
+      height: 16px;
+      align-items: flex-end;
+    }
+
+    .bars i {
+      flex: 1;
+      border-radius: 3px;
+      background: var(--surface-high);
+      display: block;
+    }
+
+    .bars i.on {
+      background: var(--accent-blue);
+    }
+
+    .notif-title {
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .notif-sub {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+    }
+
+    .notif-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .notif-pill {
+      background: var(--surface-container);
+      border: 1px solid #333;
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .voice-bubble {
+      background: var(--surface-container);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      color: var(--primary);
+      margin-bottom: 8px;
+    }
+
+    .voice-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .device-mini {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--surface-container);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 12px;
+      margin-top: 6px;
+    }
+
+    .device-mini small {
+      color: var(--text-secondary);
+      font-size: 11px;
+    }
+
+    /* Sections */
+    section.content-section {
+      padding: 56px 0;
+    }
+
+    .section-title {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    .section-sub {
+      color: var(--text-secondary);
+      margin-bottom: 28px;
+      font-size: 15px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface-container);
+      border-radius: var(--radius);
+      padding: 22px;
+    }
+
+    .card h3 {
+      font-size: 17px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .card p {
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    .privacy-card {
+      background: var(--surface);
+      border-radius: var(--radius);
+      padding: 26px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .privacy-card p {
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    footer {
+      background: #0a0a0a;
+      border-top: 1px solid #1a1a1a;
+      padding: 64px 0 36px;
+      margin-top: 32px;
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    .footer-grid {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 1fr;
+      gap: 40px;
+      padding-bottom: 44px;
+    }
+
+    .footer-brand p {
+      margin-top: 12px;
+      max-width: 300px;
+      font-size: 13.5px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+    }
+
+    .footer-col h4 {
+      color: var(--primary);
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 14px;
+    }
+
+    .footer-col ul {
+      list-style: none;
+      display: grid;
+      gap: 10px;
+    }
+
+    .footer-col a {
+      color: var(--text-secondary);
+      font-size: 14px;
+      transition: color 0.15s ease;
+    }
+
+    .footer-col a:hover {
+      color: var(--primary);
+    }
+
+    .footer-bottom {
+      border-top: 1px solid #1a1a1a;
+      padding-top: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 13px;
+    }
+
+    @media (max-width: 920px) {
+      .showcase {
+        flex-direction: column;
+        gap: 16px;
+        min-height: auto;
+      }
+
+      .float-card {
+        position: static;
+        width: 100%;
+        max-width: 340px;
+      }
+    }
+
+    @media (max-width: 680px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+
+      .footer-grid {
+        grid-template-columns: 1fr;
+        gap: 28px;
+      }
+
+      .footer-bottom {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a href="#" class="brand">
+        <img src="assets/remora_icon.png" alt="Remora logo" />
+        <span>Remora</span>
+      </a>
+      <a href="#playstore" class="nav-cta">Get App</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="pill-badge">
+        <span class="pill-dot"></span>
+        <span>Local-only Wi-Fi TV Remote</span>
+      </div>
+      <h1>Control your TV,<br />faster &amp; private.</h1>
+      <p class="hero-subtitle">
+        <strong>Remora: WiFi TV Remote</strong> connects straight to your Android TV or Google TV over local Wi-Fi — no account, no cloud relay, and no ads.
+      </p>
+      <div class="cta-stack">
+        <a class="cta-btn" href="#playstore">Download App</a>
+      </div>
+      <div class="hero-note">Available for Android TV &amp; Google TV over Wi-Fi</div>
+
+      <div class="showcase">
+        <!-- Top-Left Floating Card -->
+        <div class="float-card float-tl">
+          <div class="fc-label">Local Latency</div>
+          <div class="fc-metric">100%<span>Wi-Fi Direct</span></div>
+          <div class="bars" aria-hidden="true">
+            <i class="on" style="height: 10px;"></i>
+            <i class="on" style="height: 14px;"></i>
+            <i class="on" style="height: 16px;"></i>
+            <i class="on" style="height: 12px;"></i>
+            <i class="on" style="height: 16px;"></i>
+            <i style="height: 9px;"></i>
+          </div>
+        </div>
+
+        <!-- Bottom-Left Floating Card -->
+        <div class="float-card float-bl">
+          <div class="fc-label">Notification Controls</div>
+          <div class="notif-title">Connected to Living Room TV</div>
+          <div class="notif-sub">Remote controls active</div>
+          <div class="notif-actions">
+            <span class="notif-pill">Vol -</span>
+            <span class="notif-pill">Vol +</span>
+            <span class="notif-pill">Disconnect</span>
+          </div>
+        </div>
+
+        <!-- Center Phone Frame -->
+        <div class="phone-frame" aria-label="Remora app remote preview">
+          <div class="phone-screen">
+            <div class="phone-statusbar">
+              <span>9:41</span>
+              <span class="dynamic-island"></span>
+              <span>Wi-Fi</span>
+            </div>
+            <div class="app-topbar">
+              <div class="tv-name">
+                <span class="dot-live"></span>
+                <span>Living Room TV</span>
+              </div>
+              <span style="color: var(--text-secondary); font-size: 13px;">•••</span>
+            </div>
+            <div class="btn-row">
+              <div class="remote-btn power">Power</div>
+              <div class="remote-btn">Input</div>
+              <div class="remote-btn">Mute</div>
+            </div>
+            <div class="dpad">
+              <span class="dpad-arrow up">▲</span>
+              <span class="dpad-arrow down">▼</span>
+              <span class="dpad-arrow left">◀</span>
+              <span class="dpad-arrow right">▶</span>
+              <div class="dpad-ok">OK</div>
+            </div>
+            <div class="btn-row">
+              <div class="remote-btn">Back</div>
+              <div class="remote-btn">Home</div>
+              <div class="remote-btn mic">Assistant</div>
+            </div>
+            <div class="btn-row">
+              <div class="remote-btn">Vol -</div>
+              <div class="remote-btn">Play</div>
+              <div class="remote-btn">Vol +</div>
+            </div>
+            <div class="app-chips">
+              <div class="app-chip">YouTube</div>
+              <div class="app-chip">Netflix</div>
+            </div>
+            <div class="home-bar"></div>
+          </div>
+        </div>
+
+        <!-- Top-Right Floating Card -->
+        <div class="float-card float-tr">
+          <div class="fc-label">Voice Search</div>
+          <div class="voice-bubble">“Open YouTube on Living Room TV”</div>
+          <div class="voice-meta">
+            <span>Streamed over Wi-Fi</span>
+            <span style="color: #6ea8fe; font-weight: 600;">Local</span>
+          </div>
+        </div>
+
+        <!-- Bottom-Right Floating Card -->
+        <div class="float-card float-br">
+          <div class="fc-label">Paired &amp; Found TVs</div>
+          <div class="device-mini">
+            <span><strong>Living Room TV</strong></span>
+            <small>Paired</small>
+          </div>
+          <div class="device-mini">
+            <span><strong>Bedroom Box</strong></span>
+            <small>192.168.1.44</small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="content-section">
+      <h2 class="section-title">Everything you need, nothing you don’t</h2>
+      <p class="section-sub">Minimal dark interface built for speed and single-handed control.</p>
+      <div class="grid">
+        <div class="card">
+          <h3>Instant Wi-Fi Discovery</h3>
+          <p>Automatically finds compatible Android TV &amp; Google TV devices on your local network, with manual IP support when needed.</p>
+        </div>
+        <div class="card">
+          <h3>Complete Remote Layout</h3>
+          <p>D-pad navigation, volume, mute, playback, channel controls, and quick app shortcuts without clutter.</p>
+        </div>
+        <div class="card">
+          <h3>Voice Assistant Search</h3>
+          <p>Tap Assistant to stream voice commands directly to your TV over local Wi-Fi when searching for shows or apps.</p>
+        </div>
+        <div class="card">
+          <h3>Notification Quick Actions</h3>
+          <p>Adjust volume (Vol - / Vol +) or disconnect right from your Android notification shade while connected.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="privacy" class="content-section">
+      <h2 class="section-title">Privacy Policy</h2>
+      <p class="section-sub">Strictly local. Your data never leaves your Wi-Fi network.</p>
+      <div class="privacy-card">
+        <p><strong>Local-Only Networking:</strong> Remora communicates directly with your paired TV over your local Wi-Fi network using Android TV Remote v2. There are no cloud accounts, external servers, ads, or analytics.</p>
+        <p><strong>Microphone Permission:</strong> Microphone access (<code>RECORD_AUDIO</code>) is requested only when you tap Assistant to stream voice audio directly to your TV over local Wi-Fi. Audio is never recorded to disk or sent to third parties.</p>
+        <p><strong>Local Storage:</strong> Pairing credentials and device nicknames are stored locally using Android Keystore-backed storage and are deleted immediately when you tap <em>Forget device</em> or swipe to remove a saved TV.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="#" class="brand">
+            <img src="assets/remora_icon.png" alt="Remora logo" />
+            <span>Remora</span>
+          </a>
+          <p>Fast, local-only Wi-Fi TV remote for Android TV and Google TV. No account, no cloud relay, and no ads.</p>
+          <a id="playstore" class="play-badge" href="#playstore" aria-label="Get Remora on Google Play">
+            <img src="assets/google-play-badge.svg" alt="Get it on Google Play" />
+          </a>
+        </div>
+        <div class="footer-col">
+          <h4>Product</h4>
+          <ul>
+            <li><a href="#features">Features</a></li>
+            <li><a href="#privacy">Privacy Policy</a></li>
+            <li><a href="#playstore">Google Play</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>Connect</h4>
+          <ul>
+            <li><a href="https://github.com/khanadnan10" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+            <li><a href="https://www.linkedin.com/in/adnanmdkhan/" target="_blank" rel="noopener noreferrer">LinkedIn</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Remora: WiFi TV Remote</span>
+        <span>Android TV &amp; Google TV • Local Wi-Fi Control</span>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const header = document.querySelector('header');
+    const syncHeader = () => header.classList.toggle('scrolled', window.scrollY > 12);
+    syncHeader();
+    window.addEventListener('scroll', syncHeader, { passive: true });
+  </script>
+</body>
+</html>
