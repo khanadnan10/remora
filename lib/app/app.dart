@@ -29,7 +29,7 @@ class _RemoraAppState extends State<RemoraApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'Remora',
+      title: 'Remora: WiFi TV Remote',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark(),
       themeMode: ThemeMode.dark,
